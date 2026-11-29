@@ -1,0 +1,89 @@
+# Guías de despacho consolidadas — Corporación El Rosado
+
+Sistema de **Industrial Latina** e **Induless**. Genera **una sola hoja por tienda** con todas sus facturas, en lugar de entregar n facturas sueltas.
+En la hoja va, por cada factura, el **código de barras de su orden de compra**, para que el encargado de la tienda escanee desde ella.
+
+## Qué hace
+
+1. Consulta las facturas en la API de Syspro (`/api/syspro/facturas`), **día por día**.
+   - La fecha consultada se usa como **fecha de la factura**, porque la API no la envía.
+   - Si la API falla en algún día, los demás días igual se muestran y la pantalla avisa qué días fallaron.
+2. Cada factura viene cruzada con su **orden de compra** (match factura ↔ OC) y se agrupa por **tienda** y por **ruta** (según `config/rutas.json`).
+3. Valida el cruce y marca alertas:
+   - factura sin OC;
+   - OC repetida;
+   - OC usada en otra tienda;
+   - tienda sin ruta.
+4. Imprime o guarda en PDF:
+   - **Guía de entrega consolidada** por tienda. Lleva logo, Nº de guía, tienda, ruta, período, tabla de facturas con código de barras de la OC, subtotal / IVA / total, casilla "Recibido", bultos, observaciones y firmas de transportista y tienda.
+   - **Hoja de ruta** para el chofer: lista de tiendas de la ruta, guías, facturas, totales, hora de llegada y firma.
+5. Exporta CSV de lo seleccionado.
+
+## Acceso (login)
+
+- Se ingresa con el **usuario y contraseña de Syspro**, igual que en el Campus Latina. Endpoint: `POST /api/syspro/users`.
+- **Solo entran** los usuarios de `USUARIOS_PERMITIDOS` en `.env`. Hoy son `speralta` y `lpinargote`.
+- Este sistema **no guarda contraseñas**: las valida contra Syspro en cada ingreso.
+- La sesión dura `SESION_HORAS` (10 h por defecto).
+- Tras 5 intentos fallidos, el usuario queda bloqueado 5 minutos.
+- Cada guía impresa muestra quién la emitió.
+- Para dar acceso a otra persona, se agrega su usuario de Syspro a `USUARIOS_PERMITIDOS` y se reinicia el sistema.
+- **Administrador local** (`ADMIN_USUARIO`, por defecto `admin`):
+  - entra sin Syspro;
+  - su contraseña se guarda solo como hash scrypt en `ADMIN_CLAVE_HASH`;
+  - para cambiarla, se ejecuta `node scripts/clave-admin.js "NuevaClave"`, se pega la línea que imprime en `.env` y se reinicia el sistema.
+- La pantalla de ingreso tiene una intro animada con el logo de Corporación El Rosado. Se muestra una vez por sesión del navegador y se salta con un clic o una tecla.
+
+## Instalación
+
+Requiere Node.js 21 o superior.
+
+```bash
+npm install
+copy .env.example .env      # y completar SYSPRO_API_KEY
+npm start                   # http://localhost:3000
+```
+
+En Windows también se puede ejecutar `iniciar.bat`.
+
+## Configuración
+
+| Archivo | Para qué |
+|---|---|
+| `.env` | URL y API key de Syspro, puerto, simbología del código de barras (`BARCODE_FORMAT`). **No se sube a git.** |
+| `config/rutas.json` | Rutas y tiendas (código y nombre), en el orden de visita. Para mover una tienda de ruta, se edita aquí. |
+| `config/empresas.json` | Nombre, prefijo de guía, RUC, dirección y logo de cada empresa. |
+
+### Código de barras de la orden de compra
+
+Por defecto es **Code 128** con el número de OC (10 dígitos), legible por cualquier lector.
+Si la orden de compra de El Rosado usa otra simbología, se cambia `BARCODE_FORMAT` en `.env`. Valores posibles: `CODE39`, `ITF` o `EAN13`.
+
+## Campos que conviene agregar a la API
+
+La API hoy no envía la fecha de la factura ni cantidades. La fecha se obtiene consultando día por día. Las cantidades aparecen como columnas en la guía en cuanto la API las devuelva.
+
+| Campo sugerido | Uso en la guía |
+|---|---|
+| `fechaFactura` (`YYYYMMDD` o `YYYY-MM-DD`) | Opcional: si viene, se usa en vez de la fecha consultada |
+| `items` | Nº de ítems (líneas) por factura |
+| `unidades` | Total de unidades por factura |
+| `bultos` | Bultos por factura (si se registran en bodega) |
+
+## Estructura
+
+```
+server.js            backend Express: guarda la API key, llama a Syspro, normaliza y valida
+config/              rutas y empresas
+public/index.html    pantalla
+public/app.js        agrupación, guías, impresión, CSV
+public/styles.css    estilos de pantalla y de impresión A4
+public/img/          logos (fondo transparente)
+```
+
+## Problema conocido de la API
+
+Para algunos días (por ejemplo el 20/11/2026 y el 24/11/2026) la API responde
+`500 — Invalid length parameter passed to the LEFT or SUBSTRING function`.
+Es un error de SQL en el servidor: algún registro de esos días tiene un campo más corto de lo esperado.
+Hay que corregirlo en la API. Mientras tanto, las facturas de esos días no aparecen.

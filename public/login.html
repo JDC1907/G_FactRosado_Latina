@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ingresar — Guías de Despacho El Rosado</title>
+  <link rel="icon" href="/img/latina.png">
+  <link rel="stylesheet" href="/login.css">
+</head>
+<body>
+  <!-- ============ INTRO ============ -->
+  <div id="intro" class="intro" aria-hidden="true">
+    <div class="intro-aurora"></div>
+    <div class="intro-stage">
+      <span class="intro-kicker">Cliente</span>
+      <div class="intro-rosado">
+        <img src="/img/rosado-blanco.png" alt="">
+        <img class="rojo" src="/img/rosado.png" alt="">
+        <span class="intro-shine"></span>
+      </div>
+      <span class="intro-line"></span>
+      <div class="intro-marcas">
+        <img src="/img/latina.png" alt="">
+        <span class="intro-x">×</span>
+        <img src="/img/induless.png" alt="">
+      </div>
+    </div>
+    <span class="intro-skip">Clic para continuar</span>
+  </div>
+
+  <!-- ============ FONDO ============ -->
+  <div class="bg" aria-hidden="true">
+    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+    <div class="grid"></div>
+    <div class="noise"></div>
+  </div>
+
+  <!-- ============ CONTENIDO ============ -->
+  <main class="layout">
+    <section class="hero">
+      <div class="hero-cliente reveal" style="--d:.05s">
+        <span>Cliente</span>
+        <img src="/img/rosado-blanco.png" alt="Corporación El Rosado">
+      </div>
+
+      <h1 class="reveal" style="--d:.15s">Guías de despacho<br><span class="grad">consolidadas</span></h1>
+      <p class="hero-sub reveal" style="--d:.25s">Todas las facturas de cada tienda en <strong>una sola hoja</strong>, con el código de barras de su orden de compra listo para escanear.</p>
+
+      <ul class="chips">
+        <li class="reveal" style="--d:.35s"><i>▦</i> Una hoja por tienda</li>
+        <li class="reveal" style="--d:.42s"><i>⌁</i> Código de barras OC</li>
+        <li class="reveal" style="--d:.49s"><i>⇢</i> 12 rutas + CD</li>
+      </ul>
+
+      <div class="scan reveal" style="--d:.55s">
+        <div class="scan-head">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <em>Orden de compra</em>
+        </div>
+        <div class="scan-body">
+          <svg id="barras" viewBox="0 0 300 70" preserveAspectRatio="none"></svg>
+          <span class="laser"></span>
+        </div>
+        <div class="scan-foot">
+          <code id="ocNum">4618799491</code>
+          <span class="scan-ok">✓ Recibido</span>
+        </div>
+      </div>
+
+      <div class="marcas">
+        <div class="marca m1"><img src="/img/latina.png" alt="Industrial Latina"></div>
+        <div class="marca m2"><img src="/img/induless.png" alt="Induless"></div>
+      </div>
+    </section>
+
+    <section class="panel-login">
+      <div class="card" id="card">
+        <div class="card-glow"></div>
+        <div class="card-logos">
+          <img src="/img/latina.png" alt="Industrial Latina">
+          <span></span>
+          <img src="/img/induless.png" alt="Induless">
+        </div>
+        <h2>Guías de despacho consolidadas</h2>
+        <p class="card-sub">Ingrese con su usuario de <b>LATINASOFT</b></p>
+
+        <form id="frm" autocomplete="on" novalidate>
+          <div class="field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5Z"/></svg>
+            <input id="usuario" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder=" " required>
+            <label for="usuario">Usuario</label>
+          </div>
+          <div class="field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 9V7a5 5 0 0 0-10 0v2H5v12h14V9h-2Zm-8-2a3 3 0 0 1 6 0v2H9V7Zm3 10.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>
+            <input id="clave" name="password" type="password" autocomplete="current-password" placeholder=" " required>
+            <label for="clave">Contraseña</label>
+            <button type="button" id="ver" class="ver" aria-label="Mostrar contraseña" title="Mostrar contraseña">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5C6.5 5 2.7 9.1 1.5 12c1.2 2.9 5 7 10.5 7s9.3-4.1 10.5-7C21.3 9.1 17.5 5 12 5Zm0 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Zm0-2.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg>
+            </button>
+          </div>
+          <p id="caps" class="caps" hidden>⇪ Bloq Mayús está activado</p>
+
+          <button id="btn" type="submit" class="btn">
+            <span class="btn-txt">Ingresar</span>
+            <span class="spinner" aria-hidden="true"></span>
+            <svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          </button>
+          <p id="msg" class="msg" role="alert"></p>
+        </form>
+
+        <footer class="card-foot">Industrial Latina · Induless · <span id="anio"></span></footer>
+      </div>
+    </section>
+  </main>
+
+  <div id="salida" class="salida" aria-hidden="true"></div>
+
+  <script src="/login.js"></script>
+</body>
+</html>

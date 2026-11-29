@@ -1,0 +1,18 @@
+{
+  "name": "guias-despacho-rosado",
+  "version": "1.0.0",
+  "description": "Guía de despacho consolidada por tienda (Corporación El Rosado) para Industrial Latina e Induless",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=21"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "jsbarcode": "^3.12.1"
+  }
+}

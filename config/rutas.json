@@ -1,0 +1,102 @@
+{
+  "cliente": "CORPORACIÓN EL ROSADO S.A.",
+  "rutas": [
+    { "ruta": "RUTA 1", "tiendas": [
+      { "codigo": "6", "nombre": "HIPERMARKET SUR" },
+      { "codigo": "100", "nombre": "HIPERMARKET ELOY ALFARO" },
+      { "codigo": "20", "nombre": "HIPERMARKET ALBAN BORJA" },
+      { "codigo": "14", "nombre": "COMISARIATO CEIBOS 4.5" },
+      { "codigo": "104", "nombre": "FERRISARIATO RIOCEIBOS" },
+      { "codigo": "189", "nombre": "HIPERMARKET VIA A LA COSTA" },
+      { "codigo": "537", "nombre": "HIPERMARKET VIA COSTA KM 20.5" }
+    ]},
+    { "ruta": "RUTA 2", "tiendas": [
+      { "codigo": "568", "nombre": "HIPEMARKET BUIJO" },
+      { "codigo": "191", "nombre": "HIPERMARKET RIOCENTRO EL DORAD" },
+      { "codigo": "554", "nombre": "HIPERMARKET VIAL 1" },
+      { "codigo": "299", "nombre": "HIPERMARKET MUCHO LOTE" },
+      { "codigo": "169", "nombre": "HIPERMARKET VERGELES" },
+      { "codigo": "652", "nombre": "HIPERMARKET MI LOTE" },
+      { "codigo": "192", "nombre": "HIPERMARKET 12.5 VIA DAULE" }
+    ]},
+    { "ruta": "RUTA 3", "tiendas": [
+      { "codigo": "120", "nombre": "HIPERMARKET VIA DAULE" },
+      { "codigo": "325", "nombre": "FERRISARIATO JUAN TANCA" },
+      { "codigo": "65", "nombre": "HIPERMARKET NORTE" },
+      { "codigo": "56", "nombre": "FERRISARIATO ALBORADA" },
+      { "codigo": "53", "nombre": "FERRISARIATO RIOCENTRO PUNTILL" },
+      { "codigo": "94", "nombre": "COMISARIATO GARZOTA" },
+      { "codigo": "323", "nombre": "COMISARIATO PEDRO MENENDEZ" },
+      { "codigo": "9", "nombre": "COMISARIATO AMERICAS" },
+      { "codigo": "55", "nombre": "FERRISARIATO KENNEDY" }
+    ]},
+    { "ruta": "RUTA 4", "tiendas": [
+      { "codigo": "174", "nombre": "HIPERMARKET DAULE" },
+      { "codigo": "276", "nombre": "COMISARIATO VINCES" },
+      { "codigo": "282", "nombre": "COMISARIATO BALZAR" },
+      { "codigo": "425", "nombre": "COMISARIATO EL EMPALME" },
+      { "codigo": "152", "nombre": "HIPERMARKET QUEVEDO" },
+      { "codigo": "109", "nombre": "HIPERMARKET SANTO DOMINGO" }
+    ]},
+    { "ruta": "RUTA 5", "tiendas": [
+      { "codigo": "19", "nombre": "HIPERMARKET DURAN" },
+      { "codigo": "205", "nombre": "HIPERMARKET PASEO DURAN" },
+      { "codigo": "322", "nombre": "COMISARIATO YAGUACHI" },
+      { "codigo": "64", "nombre": "HIPERMARKET MILAGRO" },
+      { "codigo": "580", "nombre": "HIPERMARKET MILAGRO MARISCAL S" },
+      { "codigo": "167", "nombre": "HIPERMARKET BABAHOYO" }
+    ]},
+    { "ruta": "RUTA 6", "tiendas": [
+      { "codigo": "480", "nombre": "HIPERMARKET LA TRONCAL" },
+      { "codigo": "302", "nombre": "COMISARIATO NARANJAL" },
+      { "codigo": "599", "nombre": "MINI 162 CUENCA HUAYNACAPAC" },
+      { "codigo": "262", "nombre": "COMISARIATO PASAJE" },
+      { "codigo": "579", "nombre": "HIPERMARKET PASAJE" },
+      { "codigo": "116", "nombre": "HIPERMARKET MACHALA" },
+      { "codigo": "553", "nombre": "HIPERMARKET MACHALA MIRACIELO" }
+    ]},
+    { "ruta": "RUTA 7", "tiendas": [
+      { "codigo": "184", "nombre": "HIPERMARKET PLAYAS" },
+      { "codigo": "30", "nombre": "HIPERMARKET LA LIBERTAD" },
+      { "codigo": "252", "nombre": "HIPERMARKET BALLENITA" },
+      { "codigo": "662", "nombre": "COMISARIATO MONTAÑITA" }
+    ]},
+    { "ruta": "RUTA 8", "tiendas": [
+      { "codigo": "157", "nombre": "HIPERMARKET RIOBAMBA" },
+      { "codigo": "306", "nombre": "HIPERMARKET AMBATO" },
+      { "codigo": "347", "nombre": "COMISARIATO SALCEDO" }
+    ]},
+    { "ruta": "RUTA 9", "tiendas": [
+      { "codigo": "422", "nombre": "HIPERMARKET 6 DE DICIEMBRE" },
+      { "codigo": "54", "nombre": "FERRISARIATO QUITO" },
+      { "codigo": "32", "nombre": "COMISARIATO VILLAFLORA" },
+      { "codigo": "128", "nombre": "HIPERMARKET VALLE DE LOS CHILL" },
+      { "codigo": "453", "nombre": "FERRISARIATO CARAPUNGO" },
+      { "codigo": "12", "nombre": "HIPERMARKET PRENSA" },
+      { "codigo": "106", "nombre": "FERRISARIATO SAN LUIS" }
+    ]},
+    { "ruta": "RUTA 10", "tiendas": [
+      { "codigo": "421", "nombre": "HIPERMARKET MITAD DEL MUNDO" },
+      { "codigo": "407", "nombre": "HIPERMARKET CAYAMBE" }
+    ]},
+    { "ruta": "RUTA 11", "tiendas": [
+      { "codigo": "284", "nombre": "COMISARIATO JIPIJAPA" },
+      { "codigo": "293", "nombre": "HIPERMARKET MONTECRISTI" },
+      { "codigo": "72", "nombre": "HIPERMARKET MANTA" },
+      { "codigo": "434", "nombre": "FERRISARIATO MANTA" },
+      { "codigo": "651", "nombre": "HIPERMARKET BARBASQUILLO" }
+    ]},
+    { "ruta": "RUTA 12", "tiendas": [
+      { "codigo": "50", "nombre": "HIPERMARKET PORTOVIEJO" },
+      { "codigo": "287", "nombre": "FERRISARIATO PORTOVIEJO" },
+      { "codigo": "346", "nombre": "COMISARIATO PORTOVIEJO" },
+      { "codigo": "497", "nombre": "COMISARIATO PEDRO GUAL" },
+      { "codigo": "605", "nombre": "HIPERMARKET CHONE" },
+      { "codigo": "190", "nombre": "HIPERMARKET BAHIA" }
+    ]},
+    { "ruta": "CD", "tiendas": [
+      { "codigo": "251", "nombre": "CENTRO DE DISTRIBUCION 1" },
+      { "codigo": "493", "nombre": "CENTRO DE DISTRIBUCION MACHACHI" }
+    ]}
+  ]
+}

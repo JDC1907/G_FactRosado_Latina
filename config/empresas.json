@@ -1,0 +1,20 @@
+{
+  "empresas": [
+    {
+      "id": "Latina",
+      "prefijo": "LAT",
+      "nombre": "INDUSTRIAL LATINA",
+      "ruc": "",
+      "direccion": "",
+      "logo": "/img/latina.png"
+    },
+    {
+      "id": "Induless",
+      "prefijo": "IND",
+      "nombre": "INDULESS",
+      "ruc": "",
+      "direccion": "",
+      "logo": "/img/induless.png"
+    }
+  ]
+}

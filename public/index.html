@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guías de Despacho — El Rosado</title>
+  <link rel="icon" href="/img/latina.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <img src="/img/latina.png" alt="Industrial Latina">
+        <img src="/img/induless.png" alt="Induless">
+      </div>
+      <div class="title">
+        <h1>Guías de despacho consolidadas</h1>
+        <p>Corporación El Rosado · una hoja por tienda con todas sus facturas y el código de barras de cada orden de compra</p>
+      </div>
+      <div class="usuario">
+        <span id="usrNombre"></span>
+        <button id="btnSalir" type="button">Salir</button>
+      </div>
+    </header>
+
+    <section class="panel filtros">
+      <div class="campo">
+        <label for="fi">Facturas desde</label>
+        <input type="date" id="fi">
+      </div>
+      <div class="campo">
+        <label for="ff">Hasta</label>
+        <input type="date" id="ff">
+      </div>
+      <div class="rapidos">
+        <button type="button" data-rango="hoy">Hoy</button>
+        <button type="button" data-rango="ayer">Ayer</button>
+        <button type="button" data-rango="7">7 días</button>
+      </div>
+      <button id="btnConsultar" class="primario">Consultar facturas</button>
+      <span id="estado" class="estado"></span>
+    </section>
+
+    <section class="panel filtros secundario" id="barraFiltros" hidden>
+      <div class="campo">
+        <label for="fEmpresa">Empresa</label>
+        <select id="fEmpresa"><option value="">Todas</option></select>
+      </div>
+      <div class="campo">
+        <label for="fRuta">Ruta</label>
+        <select id="fRuta"><option value="">Todas</option></select>
+      </div>
+      <div class="campo crece">
+        <label for="fTexto">Buscar tienda, orden de compra o factura</label>
+        <input type="search" id="fTexto" placeholder="Ej. 605, CHONE, 4618799491, 760166">
+      </div>
+      <label class="check"><input type="checkbox" id="optSeparar" checked> Una guía por empresa</label>
+      <label class="check"><input type="checkbox" id="optResumen" checked> Incluir hoja de ruta</label>
+    </section>
+
+    <section id="aviso" class="aviso" hidden></section>
+
+    <section id="kpis" class="kpis" hidden></section>
+
+    <section id="acciones" class="panel acciones" hidden>
+      <label class="check"><input type="checkbox" id="selTodo"> Seleccionar todo lo visible</label>
+      <span id="contSel" class="cont"></span>
+      <span class="espacio"></span>
+      <button id="btnCsv">Exportar CSV</button>
+      <button id="btnImprimir" class="primario">Ver e imprimir guías</button>
+    </section>
+
+    <main id="lista"></main>
+  </div>
+
+  <div id="preview" hidden>
+    <div class="preview-bar">
+      <button id="btnVolver">← Volver</button>
+      <span id="previewInfo"></span>
+      <span class="espacio"></span>
+      <button id="btnPrint" class="primario">Imprimir / Guardar PDF</button>
+    </div>
+    <div id="hojas"></div>
+  </div>
+
+  <script src="/vendor/JsBarcode.all.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
