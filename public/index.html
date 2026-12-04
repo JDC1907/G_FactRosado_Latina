@@ -26,7 +26,14 @@
 
     <section class="panel filtros">
       <div class="campo">
-        <label for="fi">Facturas desde</label>
+        <label for="fModo">Buscar por</label>
+        <select id="fModo">
+          <option value="viaje">Fecha de viaje (chofer)</option>
+          <option value="factura">Fecha de factura</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label for="fi" id="lblDesde">Viajes desde</label>
         <input type="date" id="fi">
       </div>
       <div class="campo">
@@ -38,7 +45,7 @@
         <button type="button" data-rango="ayer">Ayer</button>
         <button type="button" data-rango="7">7 días</button>
       </div>
-      <button id="btnConsultar" class="primario">Consultar facturas</button>
+      <button id="btnConsultar" class="primario">Consultar</button>
       <span id="estado" class="estado"></span>
     </section>
 
@@ -51,12 +58,35 @@
         <label for="fRuta">Ruta</label>
         <select id="fRuta"><option value="">Todas</option></select>
       </div>
+      <div class="campo">
+        <label for="fChofer">Chofer / placa</label>
+        <select id="fChofer"><option value="">Todos</option></select>
+      </div>
+      <div class="campo">
+        <label for="fViaje">Viaje</label>
+        <select id="fViaje"><option value="">Todos</option></select>
+      </div>
+      <div class="campo">
+        <label for="fImpresion">Impresión</label>
+        <select id="fImpresion">
+          <option value="">Todas</option>
+          <option value="pendiente">Pendientes de imprimir</option>
+          <option value="impresa">Ya impresas</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label for="fAgrupar">Agrupar por</label>
+        <select id="fAgrupar">
+          <option value="viaje">Viaje (chofer)</option>
+          <option value="ruta">Ruta</option>
+        </select>
+      </div>
       <div class="campo crece">
-        <label for="fTexto">Buscar tienda, orden de compra o factura</label>
-        <input type="search" id="fTexto" placeholder="Ej. 605, CHONE, 4618799491, 760166">
+        <label for="fTexto">Buscar tienda, OC, factura, chofer, placa o viaje</label>
+        <input type="search" id="fTexto" placeholder="Ej. 605, CHONE, 4618799491, 760166, LOOR, GRY-8597, 8256">
       </div>
       <label class="check"><input type="checkbox" id="optSeparar" checked> Una guía por empresa</label>
-      <label class="check"><input type="checkbox" id="optResumen" checked> Incluir hoja de ruta</label>
+      <label class="check"><input type="checkbox" id="optResumen" checked> Incluir hoja de viaje / ruta</label>
     </section>
 
     <section id="aviso" class="aviso" hidden></section>
@@ -81,8 +111,11 @@
       <span class="espacio"></span>
       <button id="btnPrint" class="primario">Imprimir / Guardar PDF</button>
     </div>
+    <div id="previewAviso" class="preview-aviso" hidden></div>
     <div id="hojas"></div>
   </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="/vendor/JsBarcode.all.min.js"></script>
   <script src="/app.js"></script>

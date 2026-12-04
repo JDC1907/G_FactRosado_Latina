@@ -6,7 +6,7 @@
 //     401                             -> ApiKey inválida
 //
 // Las contraseñas NO se guardan aquí: se validan contra Syspro en cada ingreso.
-// Solo entran los usuarios listados en USUARIOS_PERMITIDOS.
+// Puede entrar cualquier usuario que la API de usuarios valide (no hay lista fija aquí).
 import crypto from 'node:crypto';
 
 // Se lee al usarse (el .env se carga después de importar este módulo).
@@ -17,9 +17,6 @@ const COOKIE = 'guias_sid';
 
 const usersUrls = () => [process.env.SYSPRO_USERS_URL, ...(process.env.SYSPRO_USERS_URLS || '').split(',')]
   .map((u) => (u || '').trim()).filter((u, i, a) => u && a.indexOf(u) === i);
-
-const permitidos = () => new Set((process.env.USUARIOS_PERMITIDOS || '')
-  .split(',').map((u) => u.trim().toLowerCase()).filter(Boolean));
 
 const sesiones = new Map();  // token -> { usuario, nombre, expira }
 const fallos = new Map();    // usuario -> { n, hasta }
@@ -92,15 +89,20 @@ function abrirSesion(res, usuario, nombre, rol) {
 
 export function montarAuth(app) {
   if (!usersUrls().length) throw new Error('Falta SYSPRO_USERS_URL en .env');
-  if (!permitidos().size) console.warn('[login] USUARIOS_PERMITIDOS está vacío: nadie podrá ingresar.');
 
   // Limpieza periódica de sesiones vencidas
-  setInterval(() => { const t = Date.now(); for (const [k, s] of sesiones) if (s.expira < t) sesiones.delete(k); }, 15 * 60_000).unref();
+  setInterval(() => {
+    const t = Date.now();
+    for (const [k, s] of sesiones) if (s.expira < t) sesiones.delete(k);
+    for (const [k, f] of fallos) if (f.hasta < t && f.n === 0) fallos.delete(k);
+  }, 15 * 60_000).unref();
 
   app.post('/api/login', async (req, res) => {
-    const usuario = String(req.body?.usuario || '').trim().toLowerCase();
+    // Se envía a Syspro tal como se escribió (igual que el Campus); en minúsculas solo para el control de intentos.
+    const usuarioTal = String(req.body?.usuario || '').trim();
+    const usuario = usuarioTal.toLowerCase();
     const clave = String(req.body?.clave || '');
-    const NO = 'Usuario o contraseña incorrectos, o sin acceso a este sistema.';
+    const NO = 'Usuario o contraseña incorrectos.';
     if (!usuario || !clave) return res.status(400).json({ error: 'Ingrese usuario y contraseña.' });
 
     const f = fallos.get(usuario);
@@ -122,15 +124,19 @@ export function montarAuth(app) {
       return abrirSesion(res, usuario, 'Administrador', 'admin');
     }
 
-    if (!permitidos().has(usuario)) return fallar();
-
-    const r = await validarSyspro(usuario, clave);
+    // Cualquier otro usuario se valida contra la API de usuarios de Syspro.
+    const r = await validarSyspro(usuarioTal, clave);
     if (!r.ok) return res.status(503).json({ error: 'No se pudo conectar con Syspro para validar el usuario. ¿Está conectado a la VPN?' });
-    if (!r.info) return fallar();
+    if (!r.info) {
+      // Diagnóstico sin revelar la clave
+      console.warn(`[login] Syspro respondió [] para "${usuarioTal}"${clave !== clave.trim() ? ' (la clave tiene espacios al inicio o al final)' : ''}`);
+      return fallar();
+    }
 
     fallos.delete(usuario);
     const nombre = titulo(pick(r.info, 'nombre', 'name', 'nombres', 'nombre_completo', 'fullname') || usuario);
-    abrirSesion(res, usuario, nombre, 'facturacion');
+    const rol = pick(r.info, 'rol', 'role', 'cargo', 'perfil').toLowerCase() || 'usuario';
+    abrirSesion(res, usuario, nombre, rol);
   });
 
   app.post('/api/logout', (req, res) => {

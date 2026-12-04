@@ -19,15 +19,34 @@ En la hoja va, por cada factura, el **código de barras de su orden de compra**,
    - **Hoja de ruta** para el chofer: lista de tiendas de la ruta, guías, facturas, totales, hora de llegada y firma.
 5. Exporta CSV de lo seleccionado.
 
+## Viajes, choferes e impresiones
+
+- **Buscar por fecha de viaje (chofer)** es el modo por defecto. Se elige el día del viaje y el sistema trae de `POST /api/syspro/viajes` los viajes de ese día que tienen entregas a El Rosado. Luego busca esas facturas en la API de facturas, aunque se hayan emitido días antes.
+- **Buscar por fecha de factura** es el modo anterior. Cada factura muestra además el viaje y el chofer que la llevan, si ya tiene uno.
+- **Cruce:** número de factura del viaje (`0765973`) = factura (`000000000765973`). La orden de compra coincide con `customerPoNumber`.
+- **Filtros:**
+  - chofer / placa;
+  - nº de viaje;
+  - estado de impresión (pendientes o ya impresas);
+  - búsqueda libre por tienda, OC, factura, chofer, placa o nº de viaje.
+- **Agrupar por viaje:** cada viaje es una sección, con un botón «Imprimir viaje» y una **hoja de viaje** que lleva el chofer y la placa ya llenos.
+- **Una guía = tienda + viaje.** Si una tienda recibe facturas en dos camiones, sale una hoja para cada uno. La guía muestra transportista, placa, nº y fecha de viaje, y el número de guía incluye el viaje (`LAT-605-V8125`).
+- **Aviso de impresión:**
+  - al imprimir se registra quién y cuándo imprimió cada factura, en `data/impresiones.json`;
+  - si se vuelve a abrir una guía ya impresa, aparece un aviso, pero **igual se puede reimprimir**, y la copia sale marcada como **REIMPRESIÓN**;
+  - si la impresión se canceló, el registro se puede deshacer desde la notificación.
+- **Si la API de facturas falla en un día** (error 500), las facturas de ese día que están en un viaje igual salen en la guía, con la OC y el código de barras, pero **sin montos**.
+- La API de viajes solo trae viajes de **LATINA**. Las facturas de Induless aparecen como «Sin viaje».
+- La API de viajes no filtra exactamente por la fecha de viaje, sino por otra fecha interna. Por eso se consulta con 3 días de margen y se filtra por `fechaViaje`.
+
 ## Acceso (login)
 
 - Se ingresa con el **usuario y contraseña de Syspro**, igual que en el Campus Latina. Endpoint: `POST /api/syspro/users`.
-- **Solo entran** los usuarios de `USUARIOS_PERMITIDOS` en `.env`. Hoy son `speralta` y `lpinargote`.
+- **Puede entrar cualquier usuario que la API de usuarios valide.** No hay una lista fija de usuarios en este sistema: los usuarios y sus claves se administran en Syspro / LATINASOFT.
 - Este sistema **no guarda contraseñas**: las valida contra Syspro en cada ingreso.
 - La sesión dura `SESION_HORAS` (10 h por defecto).
 - Tras 5 intentos fallidos, el usuario queda bloqueado 5 minutos.
 - Cada guía impresa muestra quién la emitió.
-- Para dar acceso a otra persona, se agrega su usuario de Syspro a `USUARIOS_PERMITIDOS` y se reinicia el sistema.
 - **Administrador local** (`ADMIN_USUARIO`, por defecto `admin`):
   - entra sin Syspro;
   - su contraseña se guarda solo como hash scrypt en `ADMIN_CLAVE_HASH`;

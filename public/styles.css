@@ -157,6 +157,42 @@ tr.detalle > td { background: #fafbfd; }
 .topbar .usuario span { font-weight: 600; color: #1d2330; }
 .topbar .usuario button { color: #1d2330; }
 
+/* ---------- Viajes / choferes / impresiones ---------- */
+.tienda .chofer { display: block; margin-top: 2px; font-size: 12px; color: var(--gris); font-weight: 400; }
+.tienda .chofer.sin { color: #a15c00; }
+.ruta.es-viaje > header { background: linear-gradient(90deg, #e3ebff, #f1f5ff); }
+.sec-sub { font-weight: 600; color: #1d2f66; }
+.sec-tot { color: var(--gris); }
+.impresa-txt { color: #6b3fa0; }
+.estado-col { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.impresa { display: inline-flex; flex-direction: column; font-size: 12.5px; font-weight: 700; color: #6b3fa0; background: #f1eafb; border: 1px solid #ddccf3; border-radius: 8px; padding: 2px 8px; }
+.impresa small { font-weight: 400; color: #7d6a99; font-size: 11px; }
+.impresa.parcial { color: #a15c00; background: #fff4dc; border-color: #f0d48a; }
+.tabla tr.ya-impresa > td { color: #59607a; }
+sup { color: #a15c00; font-weight: 700; }
+
+.preview-aviso {
+  position: sticky; top: 52px; z-index: 4; margin: 0; padding: 10px var(--m);
+  background: #fff4dc; color: #6b4f00; border-bottom: 1px solid #f0d48a; font-size: 14px;
+  animation: avisoIn .35s var(--ease) both;
+}
+@keyframes avisoIn { from { opacity: 0; transform: translateY(-6px); } }
+
+.toast {
+  position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); z-index: 300;
+  translate: -50% 0; width: max-content; max-width: min(620px, calc(100vw - 24px));
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px;
+  background: #1d2330; color: #fff; box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .5); font-size: 14px;
+  animation: toastIn .35s var(--ease) both;
+}
+.toast.sale { animation: toastOut .3s ease both; }
+.toast button { background: transparent; color: #9fc0ff; border-color: #3b4560; padding: 4px 10px; font-weight: 600; }
+@keyframes toastIn { from { opacity: 0; translate: -50% 16px; } }
+@keyframes toastOut { to { opacity: 0; translate: -50% 16px; } }
+
+.g-reimp { display: block; margin-top: 2px; font-style: normal; font-size: 8pt; font-weight: 800; letter-spacing: .12em; color: #fff; background: #6b3fa0; border-radius: 3px; padding: 1px 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.g-firmas u { text-decoration: none; border-bottom: 1px solid #555; flex: 1; font-weight: 600; }
+
 /* ---------- Responsive (tablet / celular) ---------- */
 @media (max-width: 900px) {
   .topbar p { display: none; }

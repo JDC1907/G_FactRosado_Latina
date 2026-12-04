@@ -1,5 +1,4 @@
 {
-  "cliente": "CORPORACIÓN EL ROSADO S.A.",
   "rutas": [
     { "ruta": "RUTA 1", "tiendas": [
       { "codigo": "6", "nombre": "HIPERMARKET SUR" },

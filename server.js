@@ -5,6 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { montarAuth } from './auth.js';
+import { consultarViajes, indexarViajes, claveFactura, resumenViaje } from './viajes.js';
+import { crearRegistro } from './impresiones.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -63,7 +65,7 @@ function normalizar(r) {
     factura: str(r.factura),
     fechaFactura: fechaFactura(r),
     codTienda,
-    tienda: conf?.nombre || nombreApi,
+    tienda: nombreApi || conf?.nombre || '',
     ruta: conf?.ruta || 'SIN RUTA',
     ordenRuta: conf ? conf.orden : 999999,
     bruto: num(r.bruto),
@@ -146,6 +148,39 @@ async function consultarSyspro(dia) {
   return { ok: true, status: resp.status, data: body };
 }
 
+const impresiones = crearRegistro(path.join(__dirname, 'data'));
+await impresiones.cargar();
+
+const sumarDias = (ymd, n) => { const d = new Date(`${ymdIso(ymd)}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10).replace(/-/g, ''); };
+const difDias = (a, b) => (Date.parse(ymdIso(b)) - Date.parse(ymdIso(a))) / 864e5;
+const empresaId = (e) => (empresasCfg.empresas.find((x) => x.id.toLowerCase() === String(e).trim().toLowerCase())?.id) || String(e).trim();
+
+// Factura que está en un viaje pero no vino en la API de facturas (p. ej. día con error 500):
+// se arma con los datos del viaje para que igual salga en la guía (sin montos).
+function facturaDesdeViaje(v) {
+  const conf = tiendas.get(v.codTienda);
+  return {
+    empresa: empresaId(v.empresa),
+    ordenCompra: v.ordenCompra,
+    factura: v.factura.replace(/\D/g, '').padStart(15, '0'),
+    fechaFactura: null,
+    codTienda: v.codTienda,
+    tienda: v.tienda || conf?.nombre || '',
+    ruta: conf?.ruta || 'SIN RUTA',
+    ordenRuta: conf ? conf.orden : 999999,
+    bruto: null, descuento: null, neto: null, iva: null, total: null,
+    items: null, unidades: null, bultos: null,
+    sinMontos: true,
+  };
+}
+
+// Nombre de cliente más frecuente en la respuesta de la API de viajes
+function clienteDeViajes(viajes) {
+  const c = new Map();
+  for (const v of viajes?.ok ? viajes.filas : []) if (v.cliente) c.set(v.cliente, (c.get(v.cliente) || 0) + 1);
+  return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+}
+
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '100kb' }));
@@ -155,7 +190,6 @@ app.use('/vendor', express.static(path.join(__dirname, 'node_modules', 'jsbarcod
 
 app.get('/api/config', (_req, res) => {
   res.json({
-    cliente: rutasCfg.cliente,
     rutas: rutasCfg.rutas,
     empresas: empresasCfg.empresas,
     barcodeFormat: BARCODE_FORMAT,
@@ -163,36 +197,94 @@ app.get('/api/config', (_req, res) => {
   });
 });
 
+// modo 'factura': rango = fecha de emisión de la factura.
+// modo 'viaje'  : rango = fecha del viaje; se traen las facturas de esos viajes aunque se hayan emitido antes.
 app.post('/api/facturas', async (req, res) => {
   const b = req.body || {};
+  const modo = b.modo === 'viaje' ? 'viaje' : 'factura';
   const fi = toApiDate(b.fechaInicio);
   const ff = toApiDate(b.fechaFin);
 
   if (!fi || !ff) return res.status(400).json({ error: 'Indique un rango de fechas válido.' });
   if (fi > ff) return res.status(400).json({ error: 'La fecha inicial es mayor que la final.' });
-  const dias = (Date.parse(`${ff.slice(0, 4)}-${ff.slice(4, 6)}-${ff.slice(6)}`) - Date.parse(`${fi.slice(0, 4)}-${fi.slice(4, 6)}-${fi.slice(6)}`)) / 864e5;
-  if (dias > MAX_DIAS) return res.status(400).json({ error: `El rango máximo es de ${MAX_DIAS} días.` });
+  if (difDias(fi, ff) > MAX_DIAS) return res.status(400).json({ error: `El rango máximo es de ${MAX_DIAS} días.` });
 
-  // Se consulta DÍA POR DÍA:
-  //  - la fecha consultada es la fecha de emisión de la factura (la API no la envía);
-  //  - si la API falla en un día (p. ej. error 500 de SQL), los demás días igual se muestran.
-  const resultados = await mapLimit(diasEntre(fi, ff), 4, async (dia) => ({ dia, ...(await consultarSyspro(dia)) }));
+  // 1) Viajes: se consultan con EXACTAMENTE las fechas elegidas (igual que en Postman).
+  //    No se agregan márgenes ni se filtra por cuenta propia: se usa lo que devuelve la API.
+  let ventanaFact = [fi, ff];
+  let viajes;
+  if (modo === 'viaje') {
+    viajes = await consultarViajes(ymdIso(fi), ymdIso(ff));
+    if (!viajes.ok) return res.status(502).json({ error: viajes.error });
+    const conFactura = viajes.filas.filter((v) => v.clave);
+    if (!conFactura.length) {
+      return res.json({
+        modo, rango: { fechaInicio: fi, fechaFin: ff }, ventanaFacturas: null, consultado: new Date().toISOString(),
+        diasConError: [], viajesError: null, camposDisponibles: {}, facturas: [],
+        viajesSinFacturar: viajes.filas.length,
+      });
+    }
+    // Para traer los montos: facturas desde el pedido más antiguo hasta el último viaje que devolvió la API
+    let ini = conFactura.reduce((m, v) => (v.fechaPedido && v.fechaPedido < m ? v.fechaPedido : m), ymdIso(fi)).replace(/-/g, '');
+    const fin = conFactura.reduce((m, v) => (v.fechaViaje > m ? v.fechaViaje : m), ymdIso(ff)).replace(/-/g, '');
+    if (difDias(ini, fin) > MAX_DIAS) ini = sumarDias(fin, -MAX_DIAS);
+    ventanaFact = [ini, fin];
+  }
+
+  // 2) Facturas DÍA POR DÍA (la fecha consultada es la fecha de emisión; un día con error no tumba los demás)
+  const [resultados, viajesFact] = await Promise.all([
+    mapLimit(diasEntre(...ventanaFact), 4, async (dia) => ({ dia, ...(await consultarSyspro(dia)) })),
+    modo === 'factura' ? consultarViajes(ymdIso(fi), ymdIso(ff)) : null,
+  ]);
+  if (viajesFact) viajes = viajesFact;
 
   if (resultados.some((r) => r.status === 401)) {
     return res.status(502).json({ error: 'Syspro rechazó la API key (401). Revise SYSPRO_API_KEY en .env.' });
   }
   const errores = resultados.filter((r) => !r.ok);
-  if (errores.length === resultados.length) {
+  if (errores.length === resultados.length && modo === 'factura') {
     const e = errores[0];
     return res.status(502).json({ error: e.conexion ? 'No se pudo conectar con el servidor de Syspro. ¿Está conectado a la VPN?' : `Syspro respondió con error ${e.status}${e.detalle ? `: ${e.detalle}` : ''}` });
   }
 
-  const facturas = validar(resultados.filter((r) => r.ok).flatMap((r) =>
-    r.data.map((x) => { const f = normalizar(x); if (!f.fechaFactura) f.fechaFactura = ymdIso(r.dia); return f; })));
+  let facturas = resultados.filter((r) => r.ok).flatMap((r) =>
+    r.data.map((x) => { const f = normalizar(x); if (!f.fechaFactura) f.fechaFactura = ymdIso(r.dia); return f; }));
+
+  // 3) Cruce con viajes
+  const idx = indexarViajes(viajes?.ok ? viajes.filas : []);
+  for (const f of facturas) {
+    f.clave = claveFactura(f.empresa, f.factura);
+    f.viajes = (idx.get(f.clave) || []).map(resumenViaje);
+  }
+  if (modo === 'viaje') {
+    facturas = facturas.filter((f) => f.viajes.length);
+    // Facturas del viaje que la API de facturas no devolvió: se agregan con los datos del viaje
+    const ya = new Set(facturas.map((f) => f.clave));
+    for (const [clave, lista] of idx) {
+      if (ya.has(clave)) continue;
+      const f = facturaDesdeViaje(lista[0]);
+      f.clave = clave;
+      f.viajes = lista.map(resumenViaje);
+      facturas.push(f);
+      ya.add(clave);
+    }
+  }
+
+  // 4) Impresiones previas (solo aviso)
+  for (const f of facturas) f.impresiones = impresiones.de(f.clave).map(({ id, fecha, usuario, guia }) => ({ id, fecha, usuario, guia }));
+
+  validar(facturas);
+  for (const f of facturas) if (f.sinMontos) f.alertas.unshift('Sin montos: la API de facturas no la devolvió (datos tomados del viaje)');
+
   res.json({
+    modo,
     rango: { fechaInicio: fi, fechaFin: ff },
+    ventanaFacturas: { fechaInicio: ventanaFact[0], fechaFin: ventanaFact[1] },
     consultado: new Date().toISOString(),
     diasConError: errores.map((e) => ({ fecha: ymdIso(e.dia), status: e.status, detalle: e.detalle })),
+    viajesError: viajes && !viajes.ok ? viajes.error : null,
+    // Nombre del cliente tal como lo entrega la API de viajes (no se fija en el código)
+    cliente: clienteDeViajes(viajes),
     camposDisponibles: {
       fechaFactura: facturas.some((f) => f.fechaFactura),
       items: facturas.some((f) => f.items != null),
@@ -201,6 +293,28 @@ app.post('/api/facturas', async (req, res) => {
     },
     facturas,
   });
+});
+
+// Registrar que unas guías se imprimieron (solo para el aviso de "ya impreso")
+app.post('/api/impresiones', async (req, res) => {
+  const items = Array.isArray(req.body?.items) ? req.body.items : null;
+  if (!items || !items.length || items.length > 3000) return res.status(400).json({ error: 'Lista de facturas inválida.' });
+  const limpios = [];
+  for (const it of items) {
+    const clave = claveFactura(String(it?.empresa || '').slice(0, 30), String(it?.factura || '').slice(0, 30));
+    if (clave) limpios.push({ clave, guia: String(it?.guia || '').slice(0, 40) });
+  }
+  if (!limpios.length) return res.status(400).json({ error: 'Lista de facturas inválida.' });
+  const r = await impresiones.registrar(limpios, req.sesion.usuario);
+  console.log(`[impresion] ${req.sesion.usuario} imprimió ${limpios.length} factura(s)`);
+  res.json({ ...r, usuario: req.sesion.usuario });
+});
+
+// Deshacer el último registro (si la impresión se canceló o falló)
+app.post('/api/impresiones/deshacer', async (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x) => typeof x === 'string' && /^[a-f0-9]{16}$/.test(x)).slice(0, 3000) : [];
+  if (!ids.length) return res.status(400).json({ error: 'Nada que deshacer.' });
+  res.json({ quitadas: await impresiones.deshacer(ids) });
 });
 
 app.listen(PORT, () => {
