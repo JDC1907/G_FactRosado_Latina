@@ -5,7 +5,7 @@
 .DESCRIPTION
   Ejecutar en PowerShell COMO ADMINISTRADOR desde la carpeta del proyecto:
 
-    powershell -ExecutionPolicy Bypass -File .\deploy\instalar_iis.ps1 -IpPublica 181.78.203.134 -IpLocal 192.168.1.97 -Puerto 7020 -ApiBase http://192.168.1.97:7070 -ApiKey "LA-API-KEY"
+    powershell -ExecutionPolicy Bypass -File .\deploy\instalar_iis.ps1 -IpLocal 192.168.1.225 -Puerto 7004 -ApiBase http://192.168.1.97:7070 -ApiKey "LA-API-KEY"
 
   o con dominio y HTTPS:
 
@@ -31,7 +31,7 @@ param(
     [string]$Dominio = "",
     [string]$IpPublica = "",
     [string]$IpLocal = "",
-    [int]$Puerto = 7020,
+    [int]$Puerto = 7004,
     [switch]$Https,
     [string]$NombreSitio = "GuiasRosado",
     [string]$Node = "",
@@ -169,26 +169,40 @@ $webConfig = $plantilla.Replace("{{NODE}}", $Node).Replace("{{HTTPS_REDIRECT}}",
 Paso "Configurando IIS (sitio '$NombreSitio')"
 Import-Module WebAdministration
 & "$env:windir\System32\inetsrv\appcmd.exe" unlock config -section:system.webServer/handlers | Out-Null
-$poolPath = "IIS:\AppPools\$NombreSitio"
-if (-not (Test-Path $poolPath)) { New-WebAppPool -Name $NombreSitio | Out-Null }
+# Si ya existe un sitio en este puerto (por ejemplo, creado a mano), se reutiliza ese sitio.
+$existente = Get-Website | Where-Object {
+    $_.bindings.Collection | Where-Object { $_.protocol -eq "http" -and $_.bindingInformation -like "*:${Puerto}:*" }
+} | Select-Object -First 1
+if ($existente -and $existente.Name -ne $NombreSitio) {
+    Write-Host "Ya existe el sitio '$($existente.Name)' en el puerto ${Puerto}: se configura ese mismo sitio." -ForegroundColor Yellow
+    $NombreSitio = $existente.Name
+}
+$sitePath = "IIS:\Sites\$NombreSitio"
+
+# Grupo de aplicaciones: el del sitio existente, salvo el compartido DefaultAppPool (se crea uno propio)
+$Pool = $NombreSitio
+if (Test-Path $sitePath) {
+    $actual = (Get-ItemProperty $sitePath).applicationPool
+    if ($actual -and $actual -ne "DefaultAppPool") { $Pool = $actual }
+}
+$poolPath = "IIS:\AppPools\$Pool"
+if (-not (Test-Path $poolPath)) { New-WebAppPool -Name $Pool | Out-Null }
 Set-ItemProperty $poolPath -Name managedRuntimeVersion -Value ""
 Set-ItemProperty $poolPath -Name startMode -Value "AlwaysRunning"
 Set-ItemProperty $poolPath -Name processModel.idleTimeout -Value ([TimeSpan]::Zero)
 Set-ItemProperty $poolPath -Name processModel.loadUserProfile -Value $true
 
-$sitePath = "IIS:\Sites\$NombreSitio"
 if (-not (Test-Path $sitePath)) {
-    $ocupado = Get-WebBinding | Where-Object { $_.bindingInformation -like "*:${Puerto}:*" -and $_.protocol -eq "http" }
-    if ($ocupado) { Falla "El puerto $Puerto ya lo usa otro sitio de IIS. Elige otro con -Puerto." }
-    New-Website -Name $NombreSitio -PhysicalPath $AppDir -ApplicationPool $NombreSitio -Port $Puerto -HostHeader $Dominio | Out-Null
+    New-Website -Name $NombreSitio -PhysicalPath $AppDir -ApplicationPool $Pool -Port $Puerto -HostHeader $Dominio | Out-Null
 } else {
     Set-ItemProperty $sitePath -Name physicalPath -Value $AppDir
-    Set-ItemProperty $sitePath -Name applicationPool -Value $NombreSitio
+    Set-ItemProperty $sitePath -Name applicationPool -Value $Pool
 }
+Write-Host "Sitio '$NombreSitio' -> $AppDir (grupo de aplicaciones '$Pool', puerto $Puerto)"
 
 # ---------------------------------------------------------------- Permisos
-Paso "Asignando permisos a 'IIS AppPool\$NombreSitio'"
-$cuenta = "IIS AppPool\$NombreSitio"
+Paso "Asignando permisos a 'IIS AppPool\$Pool'"
+$cuenta = "IIS AppPool\$Pool"
 icacls $AppDir /grant "${cuenta}:(OI)(CI)RX" /T /Q | Out-Null
 foreach ($dir in "data", "logs") { icacls (Join-Path $AppDir $dir) /grant "${cuenta}:(OI)(CI)M" /T /Q | Out-Null }
 icacls $NodeDir /grant "${cuenta}:(OI)(CI)RX" /T /Q | Out-Null
@@ -205,7 +219,7 @@ if ($Https -and -not (Get-NetFirewallRule -DisplayName "Guias Rosado (443)" -Err
 
 # ---------------------------------------------------------------- Arranque
 Paso "Iniciando el sitio"
-Restart-WebAppPool -Name $NombreSitio -ErrorAction SilentlyContinue
+Restart-WebAppPool -Name $Pool -ErrorAction SilentlyContinue
 Start-Website -Name $NombreSitio -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 4
 $hostPrueba = if ($Dominio) { $Dominio } else { "localhost" }

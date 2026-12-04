@@ -3,7 +3,7 @@
 Se publica igual que el Campus Latina: IIS recibe las visitas y, mediante **HttpPlatformHandler**, arranca la aplicación Node.js y le pasa las peticiones. IIS la vuelve a levantar sola si se cae o si se reinicia el servidor, así que no hace falta crear un servicio aparte.
 
 ```
-Navegador ──http(s)──> IIS (puerto del sitio, ej. 7020)
+Navegador ──http(s)──> IIS en 192.168.1.225, puerto 7004
                         └─ HttpPlatformHandler ──http──> Node.js server.js (solo 127.0.0.1)
                                                           ├─ API Syspro :7070  /api/syspro/facturas
                                                           ├─ API Syspro :7070  /api/syspro/viajes
@@ -31,13 +31,13 @@ En PowerShell **como Administrador**:
 cd C:\inetpub
 git clone https://github.com/JDC1907/G_FactRosado_Latina.git
 cd G_FactRosado_Latina
-powershell -ExecutionPolicy Bypass -File .\deploy\instalar_iis.ps1 -IpPublica 181.78.203.134 -IpLocal 192.168.1.97 -Puerto 7020 -ApiBase http://192.168.1.97:7070 -ApiKey "LA-API-KEY"
+powershell -ExecutionPolicy Bypass -File .\deploy\instalar_iis.ps1 -IpLocal 192.168.1.225 -Puerto 7004 -ApiBase http://192.168.1.97:7070 -ApiKey "LA-API-KEY"
 ```
 
 | Parámetro | Para qué |
 |---|---|
-| `-Puerto` | Puerto del sitio en IIS. Por defecto **7020**; el Campus usa el 7010 y la API el 7070. |
-| `-ApiBase` | Dónde está la API Syspro. Desde el mismo servidor conviene la IP interna. |
+| `-Puerto` | Puerto del sitio en IIS. Por defecto **7004**. |
+| `-ApiBase` | Dónde está la API Syspro: el servidor **192.168.1.97**, puerto 7070. Si desde el 225 no se llega a esa IP interna, use `http://181.78.203.134:7070`. |
 | `-ApiKey` | API key de Syspro. Se guarda solo en `.env`, que no está en git. |
 | `-IpPublica` / `-IpLocal` | Solo para mostrar al final las direcciones de acceso. |
 | `-AdminClave "..."` | Clave del usuario `admin`. Si se omite y no hay una configurada, se genera una y **se muestra una sola vez** al final. |
@@ -52,11 +52,15 @@ powershell -ExecutionPolicy Bypass -File .\deploy\instalar_iis.ps1 -IpPublica 18
 6. Da permisos al usuario de IIS: lectura en el proyecto, y escritura solo en `data\` y `logs\`.
 7. Abre el puerto en el Firewall de Windows y comprueba que el sitio responda.
 
+**Si ya existe un sitio de IIS en el puerto 7004**, el instalador no crea otro: configura ese mismo sitio con su nombre y su grupo de aplicaciones, y lo apunta a la carpeta desde donde se ejecuta. Si ese sitio usa el grupo compartido `DefaultAppPool`, crea uno propio para no afectar a otros sitios.
+
+> Si el proyecto ya está clonado en el servidor, no lo vuelva a clonar: entre a esa carpeta, ejecute `git pull` y corra el instalador desde ahí.
+
 Se puede volver a ejecutar sin riesgo: no borra `data\` ni reemplaza el `.env`; solo actualiza lo que se le pase por parámetro.
 
 **Acceso:**
-- desde la red interna: `http://192.168.1.97:7020`;
-- desde fuera: `http://181.78.203.134:7020`, si el router o firewall de la empresa reenvía ese puerto al servidor.
+- desde la red interna: **`http://192.168.1.225:7004`**;
+- desde fuera de la empresa: hay que reenviar el puerto 7004 del router o firewall al servidor 192.168.1.225 y usar la IP pública de la empresa.
 
 ## 3. Actualizar a una nueva versión
 

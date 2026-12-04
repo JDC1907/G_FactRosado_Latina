@@ -3,7 +3,7 @@
   Ejecutar como Administrador desde la carpeta del proyecto:
     powershell -ExecutionPolicy Bypass -File .\deploy\actualizar.ps1
 #>
-param([string]$NombreSitio = "GuiasRosado")
+param([string]$NombreSitio = "")
 $ErrorActionPreference = "Stop"
 $AppDir = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $AppDir
@@ -28,7 +28,13 @@ if (-not $node) { Write-Host "No se encontró Node.js." -ForegroundColor Red; ex
 & (Join-Path (Split-Path $node -Parent) "npm.cmd") ci --omit=dev --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { Write-Host "npm ci falló." -ForegroundColor Red; exit 1 }
 
-# 4) Reinicio del sitio (IIS vuelve a levantar Node con el código nuevo)
+# 4) Reinicio del sitio (IIS vuelve a levantar Node con el código nuevo).
+#    Se busca el sitio de IIS que apunta a esta carpeta (o el indicado con -NombreSitio).
 Import-Module WebAdministration
-Restart-WebAppPool -Name $NombreSitio
+$sitio = if ($NombreSitio) { Get-Website -Name $NombreSitio } else {
+    Get-Website | Where-Object { [Environment]::ExpandEnvironmentVariables($_.physicalPath).TrimEnd('\') -ieq $AppDir.TrimEnd('\') } | Select-Object -First 1
+}
+if (-not $sitio) { Write-Host "No se encontró el sitio de IIS de esta carpeta. Use -NombreSitio." -ForegroundColor Red; exit 1 }
+Restart-WebAppPool -Name $sitio.applicationPool
+Write-Host "Sitio '$($sitio.Name)' reiniciado."
 Write-Host "Guías de despacho actualizado." -ForegroundColor Green
