@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Guías de despacho El Rosado en IIS con HttpPlatformHandler.
+  instalar_iis.ps1 genera el web.config real reemplazando {{NODE}} y {{HTTPS_REDIRECT}}.
+  IIS arranca Node (server.js) y le reenvía todas las peticiones; también lo levanta tras un reinicio.
+-->
+<configuration>
+  <system.webServer>
+    <handlers>
+      <add name="httpPlatformHandler" path="*" verb="*" modules="httpPlatformHandler" resourceType="Unspecified" requireAccess="Script" />
+    </handlers>
+    <httpPlatform processPath="{{NODE}}"
+                  arguments="server.js"
+                  startupTimeLimit="60"
+                  startupRetryCount="3"
+                  requestTimeout="00:05:00"
+                  processesPerApplication="1"
+                  stdoutLogEnabled="true"
+                  stdoutLogFile=".\logs\iis-stdout">
+      <environmentVariables>
+        <environmentVariable name="PORT" value="%HTTP_PLATFORM_PORT%" />
+        <environmentVariable name="HOST" value="127.0.0.1" />
+        <environmentVariable name="NODE_ENV" value="production" />
+      </environmentVariables>
+    </httpPlatform>
+    <security>
+      <requestFiltering>
+        <hiddenSegments>
+          <add segment=".env" />
+          <add segment=".git" />
+          <add segment="data" />
+          <add segment="logs" />
+          <add segment="node_modules" />
+          <add segment="deploy" />
+        </hiddenSegments>
+      </requestFiltering>
+    </security>
+    <httpErrors existingResponse="PassThrough" />
+{{HTTPS_REDIRECT}}
+  </system.webServer>
+</configuration>

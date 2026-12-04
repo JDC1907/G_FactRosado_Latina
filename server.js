@@ -15,6 +15,8 @@ try { process.loadEnvFile(path.join(__dirname, '.env')); } catch { /* sin .env: 
 const API_URL = process.env.SYSPRO_API_URL;
 const API_KEY = process.env.SYSPRO_API_KEY;
 const PORT = Number(process.env.PORT) || 3000;
+// En IIS (HttpPlatformHandler) se usa HOST=127.0.0.1: solo IIS habla con Node. Sin HOST escucha en toda la red (uso local).
+const HOST = process.env.HOST || undefined;
 const BARCODE_FORMAT = (process.env.BARCODE_FORMAT || 'CODE128').toUpperCase();
 const MAX_DIAS = 62;
 
@@ -317,6 +319,6 @@ app.post('/api/impresiones/deshacer', async (req, res) => {
   res.json({ quitadas: await impresiones.deshacer(ids) });
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, HOST, () => {
   console.log(`Guías de despacho El Rosado listo en http://localhost:${PORT}`);
 });

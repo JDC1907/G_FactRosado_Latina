@@ -55,6 +55,10 @@ En la hoja va, por cada factura, el **código de barras de su orden de compra**,
 
 ## Instalación
 
+> **Servidor (Windows Server / IIS):** ver [DESPLIEGUE_IIS.md](DESPLIEGUE_IIS.md). Allí se explica la instalación con `deploy\instalar_iis.ps1` y las actualizaciones con `deploy\actualizar.ps1`.
+
+**En un equipo local (para desarrollo):**
+
 Requiere Node.js 21 o superior.
 
 ```bash
