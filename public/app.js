@@ -104,6 +104,9 @@ async function consultar() {
   try {
     const j = await postJson('/api/facturas', { modo, fechaInicio: fi, fechaFin: ff });
     st.data = j;
+    // Si el servidor no envía el campo claveAcceso, sigue corriendo una versión anterior de server.js
+    st.servidorSinClave = j.facturas.length > 0 && j.facturas.every((f) => f.claveAcceso === undefined);
+    for (const f of j.facturas) f.claveAcceso ??= '';
     st.sel.clear();
     st.abiertos.clear();
     $('#fAgrupar').value = modo === 'viaje' ? 'viaje' : 'ruta';
@@ -116,6 +119,7 @@ async function consultar() {
     setEstado(n
       ? `${n} facturas · ${nViajes} viaje(s) · ${new Date(j.consultado).toLocaleTimeString('es-EC')}${errs ? ` · ⚠ ${errs} día(s) con error en la API` : ''}`
       : `No hay ${que} para El Rosado${j.viajesSinFacturar ? ` (hay ${j.viajesSinFacturar} entrega(s) en viaje todavía sin factura)` : ''}.`, !n);
+    if (st.servidorSinClave) setEstado('⚠ El servidor no envía la clave de acceso: está corriendo una versión anterior. Reinicie el servidor (en IIS: deploy\\actualizar.ps1).', true);
     ['#barraFiltros', '#kpis', '#acciones'].forEach((s) => ($(s).hidden = false));
     render({ animar: true });
   } catch (e) {
@@ -440,7 +444,7 @@ function guiaHtml(g) {
   </tr>
   <tr class="clave"><td colspan="${nCols - 1}"><div class="clave-box"><span>Clave de acceso<br><small>factura ${esc(f.factura.replace(/^0+/, ''))}</small></span>${f.claveAcceso
     ? `<svg class="bc bc-clave" data-v="${esc(f.claveAcceso)}"></svg>`
-    : '<em class="bc-error">SIN CLAVE DE ACCESO</em>'}</div></td></tr></tbody>`).join('');
+    : `<em class="bc-error">SIN CLAVE DE ACCESO${st.servidorSinClave ? '<br><small>el servidor no está actualizado: reinícielo</small>' : ''}</em>`}</div></td></tr></tbody>`).join('');
 
   const spanEtiqueta = 3 + (variasEmp ? 1 : 0) + (c.fechaFactura ? 1 : 0);
   const totFila = `<tr class="tot">
