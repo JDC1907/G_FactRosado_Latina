@@ -82,6 +82,18 @@ En Windows también se puede ejecutar `iniciar.bat`.
 Por defecto es **Code 128** con el número de OC (10 dígitos), legible por cualquier lector.
 Si la orden de compra de El Rosado usa otra simbología, se cambia `BARCODE_FORMAT` en `.env`. Valores posibles: `CODE39`, `ITF` o `EAN13`.
 
+### Código de barras de la clave de acceso
+
+Debajo de cada factura va el código de barras de su **clave de acceso del SRI**. Son los 49 dígitos que llegan en el campo `claveAcceso` de la API de facturas, en **Code 128**, igual que en la factura electrónica. Así la tienda escanea en la misma hoja la OC y la clave de acceso.
+
+El sistema revisa cada clave y marca una alerta en estos casos:
+- la factura no trae clave;
+- la clave no tiene 49 dígitos;
+- el dígito verificador (módulo 11) no cuadra;
+- el secuencial de la clave no coincide con el número de factura.
+
+La clave también sirve para buscar en el filtro de texto (desde 10 dígitos) y se incluye en el CSV.
+
 ## Campos que conviene agregar a la API
 
 La API hoy no envía la fecha de la factura ni cantidades. La fecha se obtiene consultando día por día. Las cantidades aparecen como columnas en la guía en cuanto la API las devuelva.

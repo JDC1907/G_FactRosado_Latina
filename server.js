@@ -65,6 +65,7 @@ function normalizar(r) {
     empresa: str(r.empresa),
     ordenCompra: str(r.ordenCompra),
     factura: str(r.factura),
+    claveAcceso: str(r.claveAcceso).replace(/\s/g, ''),
     fechaFactura: fechaFactura(r),
     codTienda,
     tienda: nombreApi || conf?.nombre || '',
@@ -80,6 +81,23 @@ function normalizar(r) {
     unidades: optNum(r.unidades, r.cantidad, r.cantidadUnidades),
     bultos: optNum(r.bultos),
   };
+}
+
+// Clave de acceso SRI (49 dígitos): ddmmaaaa(8) tipo(2) RUC(13) ambiente(1) serie(6) secuencial(9) código(8) emisión(1) verificador(1)
+function digitoMod11(s) {
+  let t = 0, f = 2;
+  for (let i = s.length - 1; i >= 0; i--) { t += Number(s[i]) * f; f = f === 7 ? 2 : f + 1; }
+  const d = 11 - (t % 11);
+  return d === 11 ? 0 : d === 10 ? 1 : d;
+}
+function alertasClave(f) {
+  const c = f.claveAcceso;
+  if (!c) return f.sinMontos ? [] : ['Sin clave de acceso'];
+  if (!/^\d{49}$/.test(c)) return [`Clave de acceso con formato inválido (${c.length} caracteres)`];
+  const a = [];
+  if (digitoMod11(c.slice(0, 48)) !== Number(c[48])) a.push('Clave de acceso con dígito verificador incorrecto');
+  if (c.slice(30, 39) !== f.factura.replace(/\D/g, '').slice(-9).padStart(9, '0')) a.push(`Clave de acceso no corresponde a la factura (secuencial ${c.slice(30, 39)})`);
+  return a;
 }
 
 // Reglas de cruce factura <-> orden de compra
@@ -100,6 +118,7 @@ function validar(facturas) {
       if (mismas.some((o) => o.codTienda !== f.codTienda)) a.push('OC usada en otra tienda');
     }
     if (f.ruta === 'SIN RUTA') a.push('Tienda no está en ninguna ruta');
+    a.push(...alertasClave(f));
     f.alertas = a;
   }
   return facturas;
@@ -165,6 +184,7 @@ function facturaDesdeViaje(v) {
     empresa: empresaId(v.empresa),
     ordenCompra: v.ordenCompra,
     factura: v.factura.replace(/\D/g, '').padStart(15, '0'),
+    claveAcceso: '',
     fechaFactura: null,
     codTienda: v.codTienda,
     tienda: v.tienda || conf?.nombre || '',

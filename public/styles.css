@@ -128,6 +128,15 @@ tr.detalle > td { background: #fafbfd; }
 .bc-cell { padding: 2px 4px !important; }
 .bc-cell svg { height: 16mm; width: auto; display: block; margin: 0 auto; }
 .bc-error { color: var(--rojo); font-weight: 700; font-size: 9pt; }
+/* Cada factura (fila de la OC + fila de la clave de acceso) se imprime junta, sin partirse entre páginas */
+.g-tabla tbody.fac { break-inside: avoid; page-break-inside: avoid; }
+.g-tabla tbody.fac > tr:first-child > td:not([rowspan]) { border-bottom: 1px dashed #d5dae4; }
+.g-tabla tr.clave td { padding: 1px 4px 4px; }
+.clave-box { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.clave-box > span { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; color: #444; text-align: right; line-height: 1.2; }
+.clave-box > span small { font-weight: 400; text-transform: none; font-family: Consolas, monospace; }
+.clave-box svg { width: 118mm; height: auto; max-width: 100%; display: block; }
+.clave-txt { font-family: Consolas, monospace; font-size: 8pt; word-break: break-all; min-width: 14ch; }
 .box { display: inline-block; width: 5mm; height: 5mm; border: 1.3px solid #333; border-radius: 1px; }
 
 .g-extra { display: flex; gap: 16px; margin-top: 10px; }

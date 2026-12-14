@@ -205,7 +205,7 @@ function construirGrupos() {
     grupos = grupos.filter((g) =>
       g.codTienda === texto || g.tienda.toUpperCase().includes(texto)
       || (g.viaje && (g.viaje.numero === texto || g.viaje.transportista.includes(texto) || g.viaje.placa.replace(/\s/g, '').includes(texto.replace(/\s/g, ''))))
-      || g.facturas.some((f) => f.ordenCompra.includes(texto) || f.factura.includes(texto)));
+      || g.facturas.some((f) => f.ordenCompra.includes(texto) || f.factura.includes(texto) || (texto.length >= 10 && f.claveAcceso.includes(texto))));
   }
   for (const g of grupos) {
     g.facturas.sort((a, b) => a.empresa.localeCompare(b.empresa) || a.factura.localeCompare(b.factura));
@@ -354,11 +354,12 @@ function render({ animar = false } = {}) {
       </tr>`;
       if (abierto) {
         html += `<tr class="detalle"><td></td><td colspan="7"><table class="sub">
-          <thead><tr><th>Empresa</th>${c.fechaFactura ? '<th>Fecha</th>' : ''}<th>Factura</th><th>Orden de compra</th><th>Viaje</th><th class="n">Total</th><th>Impresa</th><th>Alertas</th></tr></thead><tbody>
+          <thead><tr><th>Empresa</th>${c.fechaFactura ? '<th>Fecha</th>' : ''}<th>Factura</th><th>Orden de compra</th><th>Clave de acceso</th><th>Viaje</th><th class="n">Total</th><th>Impresa</th><th>Alertas</th></tr></thead><tbody>
           ${g.facturas.map((f) => {
-            const hit = texto && (f.ordenCompra.includes(texto) || f.factura.includes(texto));
+            const hit = texto && (f.ordenCompra.includes(texto) || f.factura.includes(texto) || (texto.length >= 10 && f.claveAcceso.includes(texto)));
             const u = f.impresiones[f.impresiones.length - 1];
             return `<tr class="${hit ? 'hit' : ''}"><td>${esc(f.empresa)}</td>${c.fechaFactura ? `<td>${esc(dmy(f.fechaFactura))}</td>` : ''}<td>${esc(f.factura)}</td><td>${esc(f.ordenCompra)}</td>
+              <td class="clave-txt">${esc(f.claveAcceso) || '—'}</td>
               <td>${f.viajes.map((v) => `${esc(v.numero)} · ${esc(v.transportista)}`).join('<br>') || '—'}</td>
               <td class="n">${fmtN(f.total)}</td>
               <td>${u ? `${f.impresiones.length}× · ${fechaHora(u.fecha)} · ${esc(u.usuario)}` : '—'}</td>
@@ -423,8 +424,9 @@ function guiaHtml(g) {
     '<th class="c">Recibido</th>',
   ].join('');
 
-  const filas = g.facturas.map((f, i) => `<tr>
-    <td class="c">${i + 1}</td>
+  const nCols = (cols.match(/<th/g) || []).length;
+  const filas = g.facturas.map((f, i) => `<tbody class="fac"><tr>
+    <td class="c" rowspan="2">${i + 1}</td>
     ${variasEmp ? `<td>${esc(empresaDe(f.empresa).nombre)}</td>` : ''}
     ${c.fechaFactura ? `<td>${esc(dmy(f.fechaFactura)) || '—'}</td>` : ''}
     <td class="mono">${esc(f.factura)}</td>
@@ -435,7 +437,10 @@ function guiaHtml(g) {
     <td class="n">${fmtN(f.iva)}</td>
     <td class="n">${fmtN(f.total)}</td>
     <td class="c"><span class="box"></span></td>
-  </tr>`).join('');
+  </tr>
+  <tr class="clave"><td colspan="${nCols - 1}"><div class="clave-box"><span>Clave de acceso<br><small>factura ${esc(f.factura.replace(/^0+/, ''))}</small></span>${f.claveAcceso
+    ? `<svg class="bc bc-clave" data-v="${esc(f.claveAcceso)}"></svg>`
+    : '<em class="bc-error">SIN CLAVE DE ACCESO</em>'}</div></td></tr></tbody>`).join('');
 
   const spanEtiqueta = 3 + (variasEmp ? 1 : 0) + (c.fechaFactura ? 1 : 0);
   const totFila = `<tr class="tot">
@@ -470,7 +475,7 @@ function guiaHtml(g) {
     </div>
     <table class="g-tabla">
       <thead><tr>${cols}</tr></thead>
-      <tbody>${filas}${totFila}</tbody>
+      ${filas}<tbody>${totFila}</tbody>
     </table>
     <div class="g-extra">
       <div><span>Bultos entregados:</span><i></i></div>
@@ -483,7 +488,7 @@ function guiaHtml(g) {
         <p class="firma">Firma</p></div>
       <div><b>RECIBIDO POR (tienda)</b><p>Nombre: <i></i></p><p>Fecha y hora: <i></i></p><p class="firma">Firma y sello</p></div>
     </div>
-    <footer class="g-pie">Esta hoja reemplaza la entrega de ${g.facturas.length} factura(s) individuales. Las facturas electrónicas están disponibles en el SRI. Escanee el código de cada orden de compra para registrar la recepción.</footer>
+    <footer class="g-pie">Esta hoja reemplaza la entrega de ${g.facturas.length} factura(s) individuales. Las facturas electrónicas están disponibles en el SRI. Escanee el código de cada orden de compra y la clave de acceso de su factura para registrar la recepción.</footer>
   </article>`;
 }
 
@@ -523,7 +528,20 @@ function abrirPreview(grupos) {
 
   const fmtOC = st.config.barcodeFormat;
   let fallos = 0;
-  document.querySelectorAll('#hojas svg.bc').forEach((svg) => {
+  // Clave de acceso: siempre CODE128, igual que en la factura electrónica (RIDE) del SRI
+  document.querySelectorAll('#hojas svg.bc-clave').forEach((svg) => {
+    try {
+      JsBarcode(svg, svg.dataset.v, {
+        format: 'CODE128', width: 2, height: 52,
+        margin: 0, marginLeft: 10, marginRight: 10, marginBottom: 4,
+        displayValue: true, fontSize: 19, textMargin: 2, font: 'Arial', background: '#ffffff',
+      });
+    } catch {
+      fallos++;
+      svg.outerHTML = `<span class="bc-error">${esc(svg.dataset.v)}<br><small>clave de acceso no válida</small></span>`;
+    }
+  });
+  document.querySelectorAll('#hojas svg.bc:not(.bc-clave)').forEach((svg) => {
     try {
       JsBarcode(svg, svg.dataset.v, {
         format: fmtOC, width: 2, height: 46,
@@ -605,13 +623,13 @@ function cerrarPreview() {
 // ---------- CSV ----------
 function exportarCsv() {
   const gs = st.sel.size ? st.grupos.filter((g) => st.sel.has(g.key)) : st.grupos;
-  const cab = ['Viaje', 'FechaViaje', 'Transportista', 'Placa', 'Ruta', 'Guia', 'CodTienda', 'Tienda', 'Empresa', 'FechaFactura', 'Factura', 'OrdenCompra', 'Bruto', 'Descuento', 'Neto', 'IVA', 'Total', 'VecesImpresa', 'UltimaImpresion', 'Alertas'];
+  const cab = ['Viaje', 'FechaViaje', 'Transportista', 'Placa', 'Ruta', 'Guia', 'CodTienda', 'Tienda', 'Empresa', 'FechaFactura', 'Factura', 'OrdenCompra', 'ClaveAcceso', 'Bruto', 'Descuento', 'Neto', 'IVA', 'Total', 'VecesImpresa', 'UltimaImpresion', 'Alertas'];
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const n2 = (v) => (v == null ? '' : v.toFixed(2));
   const filas = gs.flatMap((g) => g.facturas.map((f) => {
     const u = f.impresiones[f.impresiones.length - 1];
     return [g.viaje?.numero, g.viaje?.fechaViaje, g.viaje?.transportista, g.viaje?.placa, g.ruta, g.numGuia, g.codTienda, g.tienda, f.empresa,
-      f.fechaFactura || '', `\t${f.factura}`, `\t${f.ordenCompra}`,
+      f.fechaFactura || '', `\t${f.factura}`, `\t${f.ordenCompra}`, f.claveAcceso ? `\t${f.claveAcceso}` : '',
       n2(f.bruto), n2(f.descuento), n2(f.neto), n2(f.iva), n2(f.total),
       f.impresiones.length, u ? `${fechaHora(u.fecha)} ${u.usuario}` : '', f.alertas.join(' | ')].map(q).join(';');
   }));
