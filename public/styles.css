@@ -125,31 +125,44 @@ tr.detalle > td { background: #fafbfd; }
 .g-tabla tbody tr { break-inside: avoid; page-break-inside: avoid; }
 .g-tabla tr.alto td { height: 13mm; }
 .g-tabla tr.tot td { font-weight: 700; border-top: 2px solid var(--azul); border-bottom: none; padding: 6px; background: var(--azul-claro); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.bc-cell { padding: 2px 4px !important; }
-.bc-cell svg { height: 16mm; width: auto; display: block; margin: 0 auto; }
 .bc-error { color: var(--rojo); font-weight: 700; font-size: 9pt; }
-/* Cada factura (fila de la OC + fila de la clave de acceso) se imprime junta, sin partirse entre páginas */
+/* Guía: cada factura es un bloque que no se parte entre páginas. Los dos códigos van apilados (nunca lado a lado),
+   grandes, cada uno en su recuadro y con bastante espacio blanco entre ellos para que el lector tome solo uno. */
 .g-tabla tbody.fac { break-inside: avoid; page-break-inside: avoid; }
-.g-tabla tbody.fac > tr:first-child > td:not([rowspan]) { border-bottom: 1px dashed #d5dae4; }
-.g-tabla tr.clave td { padding: 1px 4px 4px; }
-.clave-box { display: flex; align-items: center; justify-content: center; gap: 10px; }
-.clave-box > span { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; color: #444; text-align: right; line-height: 1.2; }
-.clave-box > span small { font-weight: 400; text-transform: none; font-family: Consolas, monospace; }
-.clave-box svg { width: 118mm; height: auto; max-width: 100%; display: block; }
+.g-tabla tbody.fac td { border-bottom: 1.5px solid #8d99b3; padding: 4mm 4px; vertical-align: top; }
+.g-tabla td.num { font-weight: 700; font-size: 11pt; color: var(--azul); width: 6mm; }
+.fac-dat span, .valores span, .cod-t { display: block; font-size: 6.8pt; text-transform: uppercase; letter-spacing: .3px; color: #555; }
+.fac-dat strong { display: block; font-size: 9.5pt; margin-bottom: 2.2mm; white-space: nowrap; }
+.codigos { width: 1%; padding-left: 2mm !important; padding-right: 2mm !important; }
+.cod { width: max-content; padding: 1.5mm 2.5mm 1.2mm; border: 1px solid #b9c2d3; border-radius: 4px; background: #fff; }
+.cod + .cod { margin-top: 7mm; }
+.cod-t { margin: 0 0 1mm .5mm; font-size: 7.5pt; font-weight: 700; color: var(--azul); }
+.cod-t b { display: inline-block; width: 3.8mm; height: 3.8mm; line-height: 3.8mm; margin-right: 1.5mm; border-radius: 50%; text-align: center; font-size: 7pt; color: #fff; background: var(--azul); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.cod svg { display: block; }
+.cod .bc-error { display: block; padding: 3mm; }
+.valores { text-align: right; white-space: nowrap; width: 1%; }
+.valores div { font-size: 9.5pt; margin-bottom: 1.4mm; }
+.valores div.t { font-size: 10.5pt; font-weight: 700; }
+.valores div.rec { margin-top: 4mm; display: flex; flex-direction: column; align-items: flex-end; gap: 1mm; }
+.g-tabla tr.tot td { vertical-align: top; }
+.g-tabla tr.tot .valores div { margin-bottom: .5mm; }
+.aviso-reub ul { margin: 4px 0 0; padding-left: 18px; font-size: .92em; }
+.sub small.antes { color: #8a5a00; }
 .clave-txt { font-family: Consolas, monospace; font-size: 8pt; word-break: break-all; min-width: 14ch; }
 .box { display: inline-block; width: 5mm; height: 5mm; border: 1.3px solid #333; border-radius: 1px; }
 
 .g-extra { display: flex; gap: 16px; margin-top: 10px; }
 .g-extra > div { display: flex; gap: 6px; align-items: flex-end; }
 .g-extra .crece { flex: 1; }
-.g-extra span { font-size: 9pt; font-weight: 600; white-space: nowrap; }
-.g-extra i, .g-firmas i { display: inline-block; flex: 1; min-width: 26mm; border-bottom: 1px solid #555; height: 14px; }
+.g-extra span { font-size: 8pt; font-weight: 600; white-space: nowrap; }
+.g-extra i, .g-firmas i { display: inline-block; flex: 1; min-width: 14mm; border-bottom: 1px solid #555; height: 12px; }
 
-.g-firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: auto; padding-top: 12px; break-inside: avoid; }
-.g-firmas > div { border: 1px solid #9aa3b5; border-radius: 6px; padding: 8px 10px; }
-.g-firmas b { display: block; font-size: 9pt; color: var(--azul); margin-bottom: 4px; }
-.g-firmas p { display: flex; gap: 6px; align-items: flex-end; margin: 6px 0; font-size: 9pt; }
-.g-firmas p.firma { margin-top: 18mm; border-top: 1px solid #333; justify-content: center; padding-top: 2px; }
+/* Firmas: compactas, para dejar el espacio de la hoja a los códigos de barras */
+.g-firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: auto; padding-top: 8px; break-inside: avoid; }
+.g-firmas > div { display: grid; grid-template-columns: 1fr 26mm; column-gap: 3mm; border: 1px solid #b4bccb; border-radius: 5px; padding: 4px 8px 5px; }
+.g-firmas b { grid-column: 1 / -1; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .3px; color: var(--azul); margin-bottom: 1px; }
+.g-firmas p { display: flex; gap: 4px; align-items: baseline; margin: 3px 0 0; font-size: 8pt; }
+.g-firmas p.firma { align-self: end; margin: 0; border-top: 1px solid #333; justify-content: center; padding-top: 1px; font-size: 7pt; color: #444; }
 .g-pie { margin-top: 8px; font-size: 7.5pt; color: #555; text-align: center; border-top: 1px solid #ccc; padding-top: 4px; }
 
 /* ---------- Entrada animada de la app ---------- */
@@ -200,7 +213,7 @@ sup { color: #a15c00; font-weight: 700; }
 @keyframes toastOut { to { opacity: 0; translate: -50% 16px; } }
 
 .g-reimp { display: block; margin-top: 2px; font-style: normal; font-size: 8pt; font-weight: 800; letter-spacing: .12em; color: #fff; background: #6b3fa0; border-radius: 3px; padding: 1px 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.g-firmas u { text-decoration: none; border-bottom: 1px solid #555; flex: 1; font-weight: 600; }
+.g-firmas u { text-decoration: none; border-bottom: 1px solid #555; flex: 1; min-width: 0; font-weight: 600; font-size: 7.5pt; }
 
 /* ---------- Responsive (tablet / celular) ---------- */
 @media (max-width: 900px) {

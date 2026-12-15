@@ -196,6 +196,48 @@ function facturaDesdeViaje(v) {
   };
 }
 
+// ---------- Viaje vigente de cada factura ----------
+// Una factura que no alcanzó en un viaje se reubica en otro (otro día u otro chofer). En CADA consulta se revisan
+// también los viajes de los días siguientes al rango (VIAJES_DIAS_REVISION, por defecto 10, sin pasar de hoy)
+// para saber cuál es su último viaje, y se valida que los datos del viaje cuadren con los de la factura.
+const idViaje = (v) => `${String(v.empresa).toLowerCase()}|${v.numero}`;
+const dmyIso = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '');
+const hoyYmd = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
+
+function ventanaRevision(ff) {
+  const dias = Number(process.env.VIAJES_DIAS_REVISION ?? 10);
+  if (!(dias > 0)) return null;
+  const ini = sumarDias(ff, 1);
+  const fin = [sumarDias(ff, Math.min(dias, MAX_DIAS)), hoyYmd()].sort()[0];
+  return ini <= fin ? [ini, fin] : null;
+}
+
+// Viajes que en la API tienen más de un chofer, placa o fecha con el mismo número
+function viajesInconsistentes(filas) {
+  const m = new Map();
+  for (const v of filas) {
+    if (!m.has(idViaje(v))) m.set(idViaje(v), new Set());
+    m.get(idViaje(v)).add(`${v.transportista}|${v.placa}|${v.fechaViaje}`);
+  }
+  return new Set([...m].filter(([, s]) => s.size > 1).map(([k]) => k));
+}
+
+// lista: viajes de la factura, el vigente (último) primero
+function alertasViaje(f, lista, inconsistentes) {
+  if (!lista.length) return [];
+  const v = lista[0];
+  const a = [];
+  if (lista.length > 1) {
+    a.push(`Reubicada: sale en el viaje ${v.numero} (${v.transportista}, ${dmyIso(v.fechaViaje)}); antes estuvo en ${lista.slice(1).map((x) => `el viaje ${x.numero} (${x.transportista}, ${dmyIso(x.fechaViaje)})`).join(' y ')}`);
+  }
+  const dig = (s) => String(s || '').replace(/\D/g, '');
+  if (dig(v.ordenCompra) && dig(f.ordenCompra) && dig(v.ordenCompra) !== dig(f.ordenCompra)) a.push(`La OC del viaje (${v.ordenCompra}) no coincide con la de la factura`);
+  if (v.codTienda && f.codTienda && v.codTienda !== f.codTienda) a.push(`La tienda del viaje (${v.codTienda}) no coincide con la de la factura (${f.codTienda})`);
+  if (v.fechaViaje && f.fechaFactura && v.fechaViaje < f.fechaFactura) a.push(`El viaje (${dmyIso(v.fechaViaje)}) es anterior a la factura (${dmyIso(f.fechaFactura)})`);
+  if (inconsistentes.has(idViaje(v))) a.push(`El viaje ${v.numero} tiene más de un chofer, placa o fecha en la API de viajes`);
+  return a;
+}
+
 // Nombre de cliente más frecuente en la respuesta de la API de viajes
 function clienteDeViajes(viajes) {
   const c = new Map();
@@ -254,9 +296,12 @@ app.post('/api/facturas', async (req, res) => {
   }
 
   // 2) Facturas DÍA POR DÍA (la fecha consultada es la fecha de emisión; un día con error no tumba los demás)
-  const [resultados, viajesFact] = await Promise.all([
+  //    y, en paralelo, los viajes de los días siguientes al rango para saber el último viaje de cada factura.
+  const rev = ventanaRevision(ff);
+  const [resultados, viajesFact, revision] = await Promise.all([
     mapLimit(diasEntre(...ventanaFact), 4, async (dia) => ({ dia, ...(await consultarSyspro(dia)) })),
     modo === 'factura' ? consultarViajes(ymdIso(fi), ymdIso(ff)) : null,
+    rev ? consultarViajes(ymdIso(rev[0]), ymdIso(rev[1])) : null,
   ]);
   if (viajesFact) viajes = viajesFact;
 
@@ -272,31 +317,54 @@ app.post('/api/facturas', async (req, res) => {
   let facturas = resultados.filter((r) => r.ok).flatMap((r) =>
     r.data.map((x) => { const f = normalizar(x); if (!f.fechaFactura) f.fechaFactura = ymdIso(r.dia); return f; }));
 
-  // 3) Cruce con viajes
-  const idx = indexarViajes(viajes?.ok ? viajes.filas : []);
+  // 3) Cruce con viajes. El viaje vigente de una factura es el ÚLTIMO en que aparece (fecha de viaje y número),
+  //    contando también los viajes posteriores al rango (revisión).
+  const filasRango = viajes?.ok ? viajes.filas : [];
+  const filasTodas = [...filasRango, ...(revision?.ok ? revision.filas : [])];
+  const enRango = new Set(filasRango.map(idViaje));
+  const idx = indexarViajes(filasTodas);
+  const inconsistentes = viajesInconsistentes(filasTodas);
+  const listas = new Map(); // factura -> viajes (el vigente primero)
   for (const f of facturas) {
     f.clave = claveFactura(f.empresa, f.factura);
-    f.viajes = (idx.get(f.clave) || []).map(resumenViaje);
+    listas.set(f, idx.get(f.clave) || []);
   }
+  const reubicadas = [];
   if (modo === 'viaje') {
-    facturas = facturas.filter((f) => f.viajes.length);
+    // Solo las facturas que estuvieron en algún viaje de las fechas elegidas
+    facturas = facturas.filter((f) => listas.get(f).some((v) => enRango.has(idViaje(v))));
     // Facturas del viaje que la API de facturas no devolvió: se agregan con los datos del viaje
     const ya = new Set(facturas.map((f) => f.clave));
     for (const [clave, lista] of idx) {
-      if (ya.has(clave)) continue;
+      if (ya.has(clave) || !lista.some((v) => enRango.has(idViaje(v)))) continue;
       const f = facturaDesdeViaje(lista[0]);
       f.clave = clave;
-      f.viajes = lista.map(resumenViaje);
+      listas.set(f, lista);
       facturas.push(f);
       ya.add(clave);
     }
+    // Las que después pasaron a un viaje posterior (fuera de las fechas elegidas) ya no van en estas guías:
+    // se informan aparte y salen en la guía de su viaje nuevo.
+    facturas = facturas.filter((f) => {
+      const lista = listas.get(f);
+      if (enRango.has(idViaje(lista[0]))) return true;
+      reubicadas.push({
+        empresa: f.empresa, factura: f.factura, ordenCompra: f.ordenCompra, codTienda: f.codTienda, tienda: f.tienda,
+        de: resumenViaje(lista.find((v) => enRango.has(idViaje(v)))), a: resumenViaje(lista[0]),
+      });
+      return false;
+    });
   }
+  for (const f of facturas) f.viajes = listas.get(f).map(resumenViaje);
 
   // 4) Impresiones previas (solo aviso)
   for (const f of facturas) f.impresiones = impresiones.de(f.clave).map(({ id, fecha, usuario, guia }) => ({ id, fecha, usuario, guia }));
 
   validar(facturas);
-  for (const f of facturas) if (f.sinMontos) f.alertas.unshift('Sin montos: la API de facturas no la devolvió (datos tomados del viaje)');
+  for (const f of facturas) {
+    f.alertas.push(...alertasViaje(f, listas.get(f), inconsistentes));
+    if (f.sinMontos) f.alertas.unshift('Sin montos: la API de facturas no la devolvió (datos tomados del viaje)');
+  }
 
   res.json({
     modo,
@@ -305,6 +373,9 @@ app.post('/api/facturas', async (req, res) => {
     consultado: new Date().toISOString(),
     diasConError: errores.map((e) => ({ fecha: ymdIso(e.dia), status: e.status, detalle: e.detalle })),
     viajesError: viajes && !viajes.ok ? viajes.error : null,
+    // Revisión de viajes posteriores al rango (para saber el último viaje de cada factura)
+    revision: rev ? { fechaInicio: rev[0], fechaFin: rev[1], error: revision.ok ? null : revision.error } : null,
+    reubicadas,
     // Nombre del cliente tal como lo entrega la API de viajes (no se fija en el código)
     cliente: clienteDeViajes(viajes),
     camposDisponibles: {

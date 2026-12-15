@@ -107,6 +107,7 @@ async function consultar() {
     // Si el servidor no envía el campo claveAcceso, sigue corriendo una versión anterior de server.js
     st.servidorSinClave = j.facturas.length > 0 && j.facturas.every((f) => f.claveAcceso === undefined);
     for (const f of j.facturas) f.claveAcceso ??= '';
+    prepararCamiones(j);
     st.sel.clear();
     st.abiertos.clear();
     $('#fAgrupar').value = modo === 'viaje' ? 'viaje' : 'ruta';
@@ -114,7 +115,7 @@ async function consultar() {
     poblarViajes();
     const n = j.facturas.length;
     const errs = (j.diasConError || []).length;
-    const nViajes = new Set(j.facturas.flatMap((f) => f.viajes.map((v) => v.numero))).size;
+    const nViajes = new Set(j.facturas.filter((f) => f.camion).map((f) => f.camion.id)).size;
     const que = modo === 'viaje' ? `viajes del ${dmy(fi)}${fi !== ff ? ` al ${dmy(ff)}` : ''}` : `facturas del ${dmy(fi)}${fi !== ff ? ` al ${dmy(ff)}` : ''}`;
     setEstado(n
       ? `${n} facturas · ${nViajes} viaje(s) · ${new Date(j.consultado).toLocaleTimeString('es-EC')}${errs ? ` · ⚠ ${errs} día(s) con error en la API` : ''}`
@@ -129,6 +130,42 @@ async function consultar() {
   }
 }
 
+// ---------- Camión (viaje físico) ----------
+// En Syspro cada razón social numera sus viajes por separado (Latina 84xx, Induless 25xx), pero el MISMO camión
+// (misma placa y misma fecha de viaje) lleva las facturas de las dos. Se agrupan como un solo viaje físico.
+// Se usa la placa y no el nombre del chofer, porque el nombre a veces viene escrito distinto en cada empresa.
+const ordenEmpresa = (e) => { const i = st.config.empresas.findIndex((x) => x.id.toLowerCase() === String(e).toLowerCase()); return i < 0 ? 99 : i; };
+function prepararCamiones(data) {
+  const m = new Map();
+  for (const f of data.facturas) {
+    const v = f.viajes[0]; // viaje vigente
+    f.camion = null;
+    if (!v) continue;
+    const placa = v.placa.replace(/[\s-]/g, '');
+    const id = placa ? `${v.fechaViaje}|${placa}` : `${v.fechaViaje}|${f.empresa}|${v.numero}`;
+    let c = m.get(id);
+    if (!c) { c = { id, fechaViaje: v.fechaViaje, placa: v.placa, nombres: new Map(), nums: new Map() }; m.set(id, c); }
+    c.nombres.set(v.transportista, (c.nombres.get(v.transportista) || 0) + 1);
+    if (!c.nums.has(f.empresa)) c.nums.set(f.empresa, new Set());
+    c.nums.get(f.empresa).add(v.numero);
+    f.camion = c;
+  }
+  for (const c of m.values()) {
+    // Nombre del chofer: el que más se repite (si empatan, el más completo)
+    c.transportista = [...c.nombres].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0];
+    c.porEmpresa = [...c.nums].sort((a, b) => ordenEmpresa(a[0]) - ordenEmpresa(b[0]))
+      .map(([empresa, s]) => ({ empresa, numeros: [...s].sort((x, y) => Number(x) - Number(y)) }));
+    c.numeros = c.porEmpresa.flatMap((x) => x.numeros);
+    delete c.nombres; delete c.nums;
+  }
+}
+// Nº de viaje de un camión, solo de las empresas indicadas: "8424" o "LAT 8424 · IND 2525"
+function numsViaje(c, empresas = null) {
+  const xs = c.porEmpresa.filter((x) => !empresas || empresas.some((e) => e.toLowerCase() === x.empresa.toLowerCase()));
+  if (xs.length === 1) return xs[0].numeros.join(', ');
+  return xs.map((x) => `${empresaDe(x.empresa).prefijo} ${x.numeros.join(', ')}`).join(' · ');
+}
+
 // Opciones de chofer / viaje a partir de los datos recibidos
 function poblarChoferes() {
   const sel = $('#fChofer');
@@ -136,8 +173,9 @@ function poblarChoferes() {
   const cuenta = new Map();
   let sinViaje = 0;
   for (const f of st.data.facturas) {
-    if (!f.viajes.length) { sinViaje++; continue; }
-    for (const k of new Set(f.viajes.map(choferKey))) cuenta.set(k, (cuenta.get(k) || 0) + 1);
+    if (!f.camion) { sinViaje++; continue; }
+    const k = choferKey(f.camion); // camión del viaje vigente
+    cuenta.set(k, (cuenta.get(k) || 0) + 1);
   }
   const ops = [...cuenta].sort((a, b) => a[0].localeCompare(b[0]));
   sel.innerHTML = '<option value="">Todos</option>'
@@ -153,29 +191,22 @@ function poblarViajes() {
   const viajes = new Map();
   let sinViaje = 0;
   for (const f of st.data.facturas) {
-    if (!f.viajes.length) { sinViaje++; continue; }
-    for (const v of f.viajes) {
-      if (chofer && chofer !== '__sin__' && choferKey(v) !== chofer) continue;
-      const x = viajes.get(v.numero) || { ...v, n: 0 };
-      x.n++;
-      viajes.set(v.numero, x);
-    }
+    const c = f.camion;
+    if (!c) { sinViaje++; continue; }
+    if (chofer && chofer !== '__sin__' && choferKey(c) !== chofer) continue;
+    viajes.set(c.id, { c, n: (viajes.get(c.id)?.n || 0) + 1 });
   }
-  const ops = [...viajes.values()].sort((a, b) => a.fechaViaje.localeCompare(b.fechaViaje) || Number(a.numero) - Number(b.numero));
+  const ops = [...viajes.values()].sort((a, b) => a.c.fechaViaje.localeCompare(b.c.fechaViaje) || a.c.transportista.localeCompare(b.c.transportista));
   sel.innerHTML = '<option value="">Todos</option>'
-    + ops.map((v) => `<option value="${esc(v.numero)}">Nº ${esc(v.numero)} · ${dm(v.fechaViaje)} · ${esc(v.transportista)} (${v.n})</option>`).join('')
+    + ops.map(({ c, n }) => `<option value="${esc(c.id)}">${dm(c.fechaViaje)} · ${esc(c.placa)} · ${esc(c.transportista)} · Nº ${esc(numsViaje(c))} (${n})</option>`).join('')
     + (sinViaje && !chofer ? `<option value="__sin__">Sin viaje (${sinViaje})</option>` : '');
   sel.value = [...sel.options].some((o) => o.value === prev) ? prev : '';
 }
 
 // ---------- Agrupación ----------
-// Viaje con el que sale una factura según los filtros (una factura reasignada puede estar en 2 viajes)
-function viajeDe(f, chofer, viaje) {
-  if (!f.viajes.length) return null;
-  if (viaje && viaje !== '__sin__') return f.viajes.find((v) => v.numero === viaje) || f.viajes[0];
-  if (chofer && chofer !== '__sin__') return f.viajes.find((v) => choferKey(v) === chofer) || f.viajes[0];
-  return f.viajes[0]; // el más reciente
-}
+// Viaje con el que sale una factura: el camión de su viaje vigente (el último en que aparece).
+// (Si se reubicó en otro viaje u otro chofer, los viajes anteriores solo se informan.)
+const viajeDe = (f) => f.camion || null;
 
 function construirGrupos() {
   const emp = $('#fEmpresa').value.toLowerCase();
@@ -190,11 +221,11 @@ function construirGrupos() {
   for (const f of st.data.facturas) {
     if (emp && f.empresa.toLowerCase() !== emp) continue;
     if (ruta && f.ruta !== ruta) continue;
-    if (chofer === '__sin__' ? f.viajes.length : chofer && !f.viajes.some((v) => choferKey(v) === chofer)) continue;
-    if (viaje === '__sin__' ? f.viajes.length : viaje && !f.viajes.some((v) => v.numero === viaje)) continue;
-    const v = viajeDe(f, chofer, viaje);
-    // Una guía = tienda (+ empresa) + viaje: cada camión lleva su propia hoja
-    const key = `${separar ? `${f.empresa}|` : ''}${f.codTienda}|${v ? v.numero : '-'}`;
+    const v = viajeDe(f);
+    if (chofer === '__sin__' ? v : chofer && (!v || choferKey(v) !== chofer)) continue;
+    if (viaje === '__sin__' ? v : viaje && (!v || v.id !== viaje)) continue;
+    // Una guía = tienda (+ empresa) + camión: cada camión lleva su propia hoja
+    const key = `${separar ? `${f.empresa}|` : ''}${f.codTienda}|${v ? v.id : '-'}`;
     let g = mapa.get(key);
     if (!g) {
       g = { key, codTienda: f.codTienda, tienda: f.tienda, ruta: f.ruta, ordenRuta: f.ordenRuta, viaje: v, empresas: new Set(), facturas: [] };
@@ -208,7 +239,7 @@ function construirGrupos() {
   if (texto) {
     grupos = grupos.filter((g) =>
       g.codTienda === texto || g.tienda.toUpperCase().includes(texto)
-      || (g.viaje && (g.viaje.numero === texto || g.viaje.transportista.includes(texto) || g.viaje.placa.replace(/\s/g, '').includes(texto.replace(/\s/g, ''))))
+      || (g.viaje && (g.viaje.numeros.includes(texto) || g.viaje.transportista.includes(texto) || g.viaje.placa.replace(/\s/g, '').includes(texto.replace(/\s/g, ''))))
       || g.facturas.some((f) => f.ordenCompra.includes(texto) || f.factura.includes(texto) || (texto.length >= 10 && f.claveAcceso.includes(texto))));
   }
   for (const g of grupos) {
@@ -222,7 +253,8 @@ function construirGrupos() {
     g.sinMontos = g.facturas.filter((f) => f.sinMontos).length;
     g.alertas = g.facturas.reduce((n, f) => n + (f.alertas.length ? 1 : 0), 0);
     const pref = g.empresas.length === 1 ? empresaDe(g.empresas[0]).prefijo : 'LI';
-    g.numGuia = `${pref}-${g.codTienda}-${g.viaje ? `V${g.viaje.numero}` : st.data.rango.fechaFin}`;
+    g.numViaje = g.viaje ? numsViaje(g.viaje, g.empresas) : '';
+    g.numGuia = `${pref}-${g.codTienda}-${g.viaje ? `V${g.viaje.porEmpresa.filter((x) => g.empresas.includes(x.empresa)).flatMap((x) => x.numeros).join('-')}` : st.data.rango.fechaFin}`;
     // Estado de impresión (solo aviso)
     const todas = g.facturas.flatMap((f) => f.impresiones);
     g.imp = {
@@ -239,8 +271,8 @@ function construirGrupos() {
   const porViaje = $('#fAgrupar').value === 'viaje';
   grupos.sort((a, b) => {
     if (porViaje) {
-      const va = a.viaje ? `${a.viaje.fechaViaje}|${a.viaje.numero.padStart(8, '0')}` : '~';
-      const vb = b.viaje ? `${b.viaje.fechaViaje}|${b.viaje.numero.padStart(8, '0')}` : '~';
+      const va = a.viaje ? `${a.viaje.fechaViaje}|${a.viaje.transportista}|${a.viaje.id}` : '~';
+      const vb = b.viaje ? `${b.viaje.fechaViaje}|${b.viaje.transportista}|${b.viaje.id}` : '~';
       if (va !== vb) return va.localeCompare(vb);
     }
     return a.ordenRuta - b.ordenRuta || a.empresas.join().localeCompare(b.empresas.join());
@@ -252,7 +284,7 @@ function construirGrupos() {
 function seccionDe(g) {
   if ($('#fAgrupar').value === 'viaje') {
     return g.viaje
-      ? { id: `V${g.viaje.numero}`, titulo: `Viaje Nº ${g.viaje.numero}`, sub: `🚚 ${g.viaje.transportista} · ${g.viaje.placa} · ${dmy(g.viaje.fechaViaje)}`, viaje: g.viaje }
+      ? { id: `V${g.viaje.id}`, titulo: `Viaje Nº ${numsViaje(g.viaje)}`, sub: `🚚 ${g.viaje.transportista} · ${g.viaje.placa} · ${dmy(g.viaje.fechaViaje)}`, viaje: g.viaje }
       : { id: 'SIN', titulo: 'Sin viaje asignado', sub: 'Facturas que aún no están en un viaje', viaje: null };
   }
   return { id: g.ruta, titulo: g.ruta, sub: '', viaje: null };
@@ -295,6 +327,12 @@ function render({ animar = false } = {}) {
   const indulessSinViaje = st.data.facturas.some((f) => f.empresa.toLowerCase() === 'induless')
     && !st.data.facturas.some((f) => f.empresa.toLowerCase() === 'induless' && f.viajes.length);
   if (indulessSinViaje) avisos.push('<div>La API de viajes solo envía viajes de <strong>LATINA</strong>: las facturas de Induless aparecen como «Sin viaje».</div>');
+  const reub = st.data.reubicadas || [];
+  if (reub.length) {
+    avisos.push(`<div class="aviso-reub"><strong>🔁 ${reub.length} factura(s) de estos viajes se reubicaron después en otro viaje</strong> y por eso <b>no van en estas guías</b>; salen en la guía de su viaje nuevo:
+      <ul>${reub.slice(0, 12).map((r) => `<li>${esc(r.codTienda)} ${esc(r.tienda)} · factura ${esc(r.factura.replace(/^0+/, ''))} · OC ${esc(r.ordenCompra)}: viaje ${esc(r.de.numero)} (${esc(r.de.transportista)}, ${dm(r.de.fechaViaje)}) → <b>viaje ${esc(r.a.numero)}</b> (${esc(r.a.transportista)} · ${esc(r.a.placa)}, ${dmy(r.a.fechaViaje)})</li>`).join('')}${reub.length > 12 ? `<li>… y ${reub.length - 12} más</li>` : ''}</ul></div>`);
+  }
+  if (st.data.revision?.error) avisos.push(`<div class="aviso-error"><strong>⚠ No se pudo revisar si hubo reubicaciones</strong> en los viajes del ${dmy(st.data.revision.fechaInicio)} al ${dmy(st.data.revision.fechaFin)} (${esc(st.data.revision.error)}). El viaje mostrado puede no ser el último.</div>`);
   const av = $('#aviso');
   av.hidden = avisos.length === 0;
   av.innerHTML = avisos.join('');
@@ -302,7 +340,7 @@ function render({ animar = false } = {}) {
   // KPIs
   const facts = st.grupos.flatMap((g) => g.facturas);
   const totalSel = st.grupos.filter((g) => st.sel.has(g.key));
-  const nViajes = new Set(st.grupos.filter((g) => g.viaje).map((g) => g.viaje.numero)).size;
+  const nViajes = new Set(st.grupos.filter((g) => g.viaje).map((g) => g.viaje.id)).size;
   $('#kpis').innerHTML = [
     ['Guías (hojas)', st.grupos.length],
     ['Facturas', facts.length],
@@ -345,7 +383,7 @@ function render({ animar = false } = {}) {
       const abierto = st.abiertos.has(g.key);
       const extra = porViaje
         ? `<small class="chofer">${esc(g.ruta)}</small>`
-        : (g.viaje ? `<small class="chofer">🚚 ${esc(g.viaje.transportista)} · ${esc(g.viaje.placa)} · Viaje ${esc(g.viaje.numero)}</small>` : '<small class="chofer sin">Sin viaje</small>');
+        : (g.viaje ? `<small class="chofer">🚚 ${esc(g.viaje.transportista)} · ${esc(g.viaje.placa)} · Viaje ${esc(g.numViaje)}</small>` : '<small class="chofer sin">Sin viaje</small>');
       html += `<tr class="${st.sel.has(g.key) ? 'sel' : ''}${g.imp.impresas === g.facturas.length ? ' ya-impresa' : ''}">
         <td><input type="checkbox" data-key="${esc(g.key)}" ${st.sel.has(g.key) ? 'checked' : ''}></td>
         <td>${esc(g.codTienda)}</td>
@@ -364,7 +402,7 @@ function render({ animar = false } = {}) {
             const u = f.impresiones[f.impresiones.length - 1];
             return `<tr class="${hit ? 'hit' : ''}"><td>${esc(f.empresa)}</td>${c.fechaFactura ? `<td>${esc(dmy(f.fechaFactura))}</td>` : ''}<td>${esc(f.factura)}</td><td>${esc(f.ordenCompra)}</td>
               <td class="clave-txt">${esc(f.claveAcceso) || '—'}</td>
-              <td>${f.viajes.map((v) => `${esc(v.numero)} · ${esc(v.transportista)}`).join('<br>') || '—'}</td>
+              <td>${f.viajes.length ? `<b>${esc(f.viajes[0].numero)} · ${esc(f.viajes[0].transportista)}</b>${f.viajes.length > 1 ? `<br><small class="antes">antes: ${f.viajes.slice(1).map((v) => `${esc(v.numero)} · ${esc(v.transportista)} (${dm(v.fechaViaje)})`).join(', ')}</small>` : ''}` : '—'}</td>
               <td class="n">${fmtN(f.total)}</td>
               <td>${u ? `${f.impresiones.length}× · ${fechaHora(u.fecha)} · ${esc(u.usuario)}` : '—'}</td>
               <td class="alerta">${esc(f.alertas.join(' · '))}</td></tr>`;
@@ -404,6 +442,10 @@ function onListaChange(e) {
 function logosHtml(empresas) {
   return empresas.map((e) => { const x = empresaDe(e); return x.logo ? `<img src="${esc(x.logo)}" alt="${esc(x.nombre)}">` : `<strong>${esc(x.nombre)}</strong>`; }).join('');
 }
+// Nº de factura como en el RIDE (establecimiento-punto-secuencial), tomado de la clave de acceso
+const numFactura = (f) => (/^\d{49}$/.test(f.claveAcceso || '')
+  ? `${f.claveAcceso.slice(24, 27)}-${f.claveAcceso.slice(27, 30)}-${f.claveAcceso.slice(30, 39)}`
+  : f.factura);
 const rangoTxt = (r) => (r ? `${dmy(r[0])}${r[0] !== r[1] ? ` al ${dmy(r[1])}` : ''}` : '—');
 
 function guiaHtml(g) {
@@ -414,44 +456,40 @@ function guiaHtml(g) {
   const proveedor = g.empresas.map((e) => { const x = empresaDe(e); return `${esc(x.nombre)}${x.ruc ? ` · RUC ${esc(x.ruc)}` : ''}`; }).join('<br>');
   const reimpresion = g.imp.impresas > 0;
 
-  const cols = [
-    '<th class="c">#</th>',
-    variasEmp ? '<th>Empresa</th>' : '',
-    c.fechaFactura ? '<th>Fecha factura</th>' : '',
-    '<th>Nº factura</th>',
-    '<th class="c">Orden de compra</th>',
-    c.items ? '<th class="n">Ítems</th>' : '',
-    c.unidades ? '<th class="n">Unid.</th>' : '',
-    '<th class="n">Subtotal</th>',
-    '<th class="n">IVA</th>',
-    '<th class="n">Total</th>',
-    '<th class="c">Recibido</th>',
-  ].join('');
+  // Una fila por factura: datos a la izquierda; al centro los dos códigos APILADOS, cada uno en su recuadro,
+  // grandes y bien separados, para que el lector tome solo el código al que se apunta; a la derecha valores y "Recibido".
+  const extras = (f) => [c.items && f.items != null ? `${f.items} ítems` : '', c.unidades && f.unidades != null ? `${f.unidades} unid.` : ''].filter(Boolean).join(' · ');
+  const cols = '<th class="c">#</th><th>Factura</th><th>Códigos para escanear</th><th class="n">Valores</th>';
 
-  const nCols = (cols.match(/<th/g) || []).length;
+  const codigo = (n, titulo, contenido) => `<div class="cod"><span class="cod-t"><b>${n}</b>${titulo}</span>${contenido}</div>`;
   const filas = g.facturas.map((f, i) => `<tbody class="fac"><tr>
-    <td class="c" rowspan="2">${i + 1}</td>
-    ${variasEmp ? `<td>${esc(empresaDe(f.empresa).nombre)}</td>` : ''}
-    ${c.fechaFactura ? `<td>${esc(dmy(f.fechaFactura)) || '—'}</td>` : ''}
-    <td class="mono">${esc(f.factura)}</td>
-    <td class="c bc-cell">${f.ordenCompra ? `<svg class="bc" data-v="${esc(f.ordenCompra)}"></svg>` : '<em>SIN OC</em>'}</td>
-    ${c.items ? `<td class="n">${f.items ?? ''}</td>` : ''}
-    ${c.unidades ? `<td class="n">${f.unidades ?? ''}</td>` : ''}
-    <td class="n">${fmtN(f.neto)}</td>
-    <td class="n">${fmtN(f.iva)}</td>
-    <td class="n">${fmtN(f.total)}</td>
-    <td class="c"><span class="box"></span></td>
-  </tr>
-  <tr class="clave"><td colspan="${nCols - 1}"><div class="clave-box"><span>Clave de acceso<br><small>factura ${esc(f.factura.replace(/^0+/, ''))}</small></span>${f.claveAcceso
-    ? `<svg class="bc bc-clave" data-v="${esc(f.claveAcceso)}"></svg>`
-    : `<em class="bc-error">SIN CLAVE DE ACCESO${st.servidorSinClave ? '<br><small>el servidor no está actualizado: reinícielo</small>' : ''}</em>`}</div></td></tr></tbody>`).join('');
+    <td class="c num">${i + 1}</td>
+    <td class="fac-dat">
+      ${variasEmp ? `<span>Empresa</span><strong>${esc(empresaDe(f.empresa).nombre)}</strong>` : ''}
+      <span>Nº factura</span><strong class="mono">${esc(numFactura(f))}</strong>
+      ${c.fechaFactura ? `<span>Fecha</span><strong>${esc(dmy(f.fechaFactura)) || '—'}</strong>` : ''}
+      ${extras(f) ? `<span>Detalle</span><strong>${extras(f)}</strong>` : ''}
+    </td>
+    <td class="codigos">
+      ${codigo(1, 'Orden de compra', f.ordenCompra ? `<svg class="bc bc-oc" data-v="${esc(f.ordenCompra)}"></svg>` : '<em class="bc-error">SIN ORDEN DE COMPRA</em>')}
+      ${codigo(2, 'Clave de acceso SRI', f.claveAcceso ? `<svg class="bc bc-clave" data-v="${esc(f.claveAcceso)}"></svg>`
+        : `<em class="bc-error">SIN CLAVE DE ACCESO${st.servidorSinClave ? '<br><small>el servidor no está actualizado: reinícielo</small>' : ''}</em>`)}
+    </td>
+    <td class="valores">
+      <div><span>Subtotal</span>${fmtN(f.neto)}</div>
+      <div><span>IVA</span>${fmtN(f.iva)}</div>
+      <div class="t"><span>Total</span>${fmtN(f.total)}</div>
+      <div class="rec"><span>Recibido</span><span class="box"></span></div>
+    </td>
+  </tr></tbody>`).join('');
 
-  const spanEtiqueta = 3 + (variasEmp ? 1 : 0) + (c.fechaFactura ? 1 : 0);
   const totFila = `<tr class="tot">
-    <td colspan="${spanEtiqueta}">TOTAL ${g.facturas.length} FACTURA(S)${g.sinMontos ? ` <small>(${g.sinMontos} sin montos)</small>` : ''}</td>
-    ${c.items ? `<td class="n">${g.tot.items}</td>` : ''}
-    ${c.unidades ? `<td class="n">${g.tot.unidades}</td>` : ''}
-    <td class="n">${fmt(g.tot.neto)}</td><td class="n">${fmt(g.tot.iva)}</td><td class="n">${fmt(g.tot.total)}</td><td></td>
+    <td colspan="3">TOTAL ${g.facturas.length} FACTURA(S)${g.sinMontos ? ` <small>(${g.sinMontos} sin montos)</small>` : ''}${c.items ? ` · ${g.tot.items} ítems` : ''}${c.unidades ? ` · ${g.tot.unidades} unid.` : ''}</td>
+    <td class="valores">
+      <div><span>Subtotal</span>${fmt(g.tot.neto)}</div>
+      <div><span>IVA</span>${fmt(g.tot.iva)}</div>
+      <div class="t"><span>Total</span>${fmt(g.tot.total)}</div>
+    </td>
   </tr>`;
 
   return `<article class="hoja">
@@ -471,7 +509,7 @@ function guiaHtml(g) {
       <div><span>Ruta</span><strong>${esc(g.ruta)}</strong></div>
       <div><span>Proveedor</span><strong>${proveedor}</strong></div>
       <div><span>Transportista</span><strong>${v ? esc(v.transportista) : '—'}</strong></div>
-      <div><span>Placa · Viaje</span><strong>${v ? `${esc(v.placa)} · Nº ${esc(v.numero)}` : '—'}</strong></div>
+      <div><span>Placa · Viaje</span><strong>${v ? `${esc(v.placa)} · Nº ${esc(g.numViaje)}` : '—'}</strong></div>
       <div><span>Fecha de viaje</span><strong>${v ? dmy(v.fechaViaje) : '—'}</strong></div>
       <div><span>Facturas emitidas</span><strong>${rangoTxt(g.fechasFact)}</strong></div>
       <div><span>Emitida</span><strong>${esc(emitida)} · ${esc(st.usuario?.usuario || '')}</strong></div>
@@ -486,11 +524,12 @@ function guiaHtml(g) {
       <div class="crece"><span>Observaciones / novedades:</span><i></i></div>
     </div>
     <div class="g-firmas">
-      <div><b>ENTREGADO POR (transportista)</b>
-        <p>Nombre: ${v ? `<u>${esc(v.transportista)}</u>` : '<i></i>'}</p>
-        <p>C.I.: <i></i> Placa: ${v ? `<u>${esc(v.placa)}</u>` : '<i></i>'}</p>
+      <div><b>Entregado por (transportista)</b>
+        <div class="campos"><p>Nombre: ${v ? `<u>${esc(v.transportista)}</u>` : '<i></i>'}</p><p>C.I.: <i></i> Placa: ${v ? `<u>${esc(v.placa)}</u>` : '<i></i>'}</p></div>
         <p class="firma">Firma</p></div>
-      <div><b>RECIBIDO POR (tienda)</b><p>Nombre: <i></i></p><p>Fecha y hora: <i></i></p><p class="firma">Firma y sello</p></div>
+      <div><b>Recibido por (tienda)</b>
+        <div class="campos"><p>Nombre: <i></i></p><p>Fecha y hora: <i></i></p></div>
+        <p class="firma">Firma y sello</p></div>
     </div>
     <footer class="g-pie">Esta hoja reemplaza la entrega de ${g.facturas.length} factura(s) individuales. Las facturas electrónicas están disponibles en el SRI. Escanee el código de cada orden de compra y la clave de acceso de su factura para registrar la recepción.</footer>
   </article>`;
@@ -499,7 +538,7 @@ function guiaHtml(g) {
 function hojaResumenHtml(sec, gs) {
   const emps = [...new Set(gs.flatMap((g) => g.empresas))].sort();
   const v = sec.viaje;
-  const titulo = v ? `HOJA DE VIAJE Nº ${esc(v.numero)}` : `HOJA DE RUTA · ${esc(sec.titulo)}`;
+  const titulo = v ? `HOJA DE VIAJE Nº ${esc(numsViaje(v))}` : `HOJA DE RUTA · ${esc(sec.titulo)}`;
   return `<article class="hoja hoja-ruta">
     <header class="g-head">
       <div class="g-logos">${logosHtml(emps)}</div>
@@ -530,33 +569,28 @@ function abrirPreview(grupos) {
   }
   $('#hojas').innerHTML = html;
 
+  // Tamaño en papel: JsBarcode dibuja 2 px por barra y aquí se fija cuántos mm mide cada px.
+  //  - OC (corta): barra de 0,38 mm y 15 mm de alto: grande y fácil de apuntar.
+  //  - Clave de acceso (49 dígitos, larga): barra de 0,31 mm, lo más grande que cabe a lo ancho de la hoja A4.
+  // El margen blanco (zona de silencio, 10 barras) va dentro del dibujo y además en el recuadro de cada código.
   const fmtOC = st.config.barcodeFormat;
   let fallos = 0;
+  const dibujar = (sel, formato, mmPorPx, opciones, error) => document.querySelectorAll(sel).forEach((svg) => {
+    try {
+      JsBarcode(svg, svg.dataset.v, {
+        format: formato, width: 2, margin: 0, marginLeft: 20, marginRight: 20, marginTop: 2, marginBottom: 2,
+        displayValue: true, textMargin: 3, font: 'Arial', background: '#ffffff', ...opciones,
+      });
+      svg.style.width = `${(parseFloat(svg.getAttribute('width')) * mmPorPx).toFixed(1)}mm`;
+      svg.style.height = `${(parseFloat(svg.getAttribute('height')) * mmPorPx).toFixed(1)}mm`;
+    } catch {
+      fallos++;
+      svg.outerHTML = `<span class="bc-error">${esc(svg.dataset.v)}<br><small>${error}</small></span>`;
+    }
+  });
+  dibujar('#hojas svg.bc-oc', fmtOC, 0.19, { height: 80, fontSize: 19 }, `no válido para ${esc(fmtOC)}`);
   // Clave de acceso: siempre CODE128, igual que en la factura electrónica (RIDE) del SRI
-  document.querySelectorAll('#hojas svg.bc-clave').forEach((svg) => {
-    try {
-      JsBarcode(svg, svg.dataset.v, {
-        format: 'CODE128', width: 2, height: 52,
-        margin: 0, marginLeft: 10, marginRight: 10, marginBottom: 4,
-        displayValue: true, fontSize: 19, textMargin: 2, font: 'Arial', background: '#ffffff',
-      });
-    } catch {
-      fallos++;
-      svg.outerHTML = `<span class="bc-error">${esc(svg.dataset.v)}<br><small>clave de acceso no válida</small></span>`;
-    }
-  });
-  document.querySelectorAll('#hojas svg.bc:not(.bc-clave)').forEach((svg) => {
-    try {
-      JsBarcode(svg, svg.dataset.v, {
-        format: fmtOC, width: 2, height: 46,
-        margin: 0, marginLeft: 10, marginRight: 10, marginBottom: 6,
-        displayValue: true, fontSize: 16, textMargin: 2, font: 'Arial', background: '#ffffff',
-      });
-    } catch {
-      fallos++;
-      svg.outerHTML = `<span class="bc-error">${esc(svg.dataset.v)}<br><small>no válido para ${esc(fmtOC)}</small></span>`;
-    }
-  });
+  dibujar('#hojas svg.bc-clave', 'CODE128', 0.155, { height: 74, fontSize: 18 }, 'clave de acceso no válida');
 
   // Aviso (no bloquea): guías que ya se imprimieron antes
   const ya = grupos.filter((g) => g.imp.impresas > 0);
@@ -632,7 +666,7 @@ function exportarCsv() {
   const n2 = (v) => (v == null ? '' : v.toFixed(2));
   const filas = gs.flatMap((g) => g.facturas.map((f) => {
     const u = f.impresiones[f.impresiones.length - 1];
-    return [g.viaje?.numero, g.viaje?.fechaViaje, g.viaje?.transportista, g.viaje?.placa, g.ruta, g.numGuia, g.codTienda, g.tienda, f.empresa,
+    return [g.numViaje, g.viaje?.fechaViaje, g.viaje?.transportista, g.viaje?.placa, g.ruta, g.numGuia, g.codTienda, g.tienda, f.empresa,
       f.fechaFactura || '', `\t${f.factura}`, `\t${f.ordenCompra}`, f.claveAcceso ? `\t${f.claveAcceso}` : '',
       n2(f.bruto), n2(f.descuento), n2(f.neto), n2(f.iva), n2(f.total),
       f.impresiones.length, u ? `${fechaHora(u.fecha)} ${u.usuario}` : '', f.alertas.join(' | ')].map(q).join(';');

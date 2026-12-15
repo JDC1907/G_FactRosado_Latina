@@ -30,14 +30,23 @@ En la hoja va, por cada factura, el **código de barras de su orden de compra**,
   - estado de impresión (pendientes o ya impresas);
   - búsqueda libre por tienda, OC, factura, chofer, placa o nº de viaje.
 - **Agrupar por viaje:** cada viaje es una sección, con un botón «Imprimir viaje» y una **hoja de viaje** que lleva el chofer y la placa ya llenos.
-- **Una guía = tienda + viaje.** Si una tienda recibe facturas en dos camiones, sale una hoja para cada uno. La guía muestra transportista, placa, nº y fecha de viaje, y el número de guía incluye el viaje (`LAT-605-V8125`).
+- **Viaje = camión del día.** En Syspro cada razón social numera sus viajes por separado: Latina usa los 84xx e Induless los 25xx. Pero el mismo camión, con la misma placa y la misma fecha de viaje, lleva las facturas de las dos. El sistema une esos viajes en uno solo («Viaje Nº LAT 8434 · IND 2531»), con una sola hoja de viaje y un solo botón «Imprimir viaje». Se une por placa y no por nombre del chofer, porque el nombre a veces viene escrito distinto en cada empresa.
+- **Una guía = tienda + camión.** Si una tienda recibe facturas en dos camiones, sale una hoja para cada uno. Con «Una guía por empresa» marcado, cada razón social tiene su guía con su propio nº de viaje (`LAT-605-V8434`). Si se desmarca, sale una sola guía por tienda con las facturas de las dos empresas.
 - **Aviso de impresión:**
   - al imprimir se registra quién y cuándo imprimió cada factura, en `data/impresiones.json`;
   - si se vuelve a abrir una guía ya impresa, aparece un aviso, pero **igual se puede reimprimir**, y la copia sale marcada como **REIMPRESIÓN**;
   - si la impresión se canceló, el registro se puede deshacer desde la notificación.
 - **Si la API de facturas falla en un día** (error 500), las facturas de ese día que están en un viaje igual salen en la guía, con la OC y el código de barras, pero **sin montos**.
-- La API de viajes solo trae viajes de **LATINA**. Las facturas de Induless aparecen como «Sin viaje».
-- La API de viajes no filtra exactamente por la fecha de viaje, sino por otra fecha interna. Por eso se consulta con 3 días de margen y se filtra por `fechaViaje`.
+- **Facturas reubicadas.** Cuando una factura no alcanza en un viaje, la pasan a otro viaje u otro chofer, y en la API aparece en los dos viajes. En **cada consulta**, el sistema:
+  - busca también los viajes de los días siguientes al rango, hasta `VIAJES_DIAS_REVISION` días (10 por defecto) y sin pasar de hoy;
+  - toma como viaje vigente el **último** en que aparece la factura (por fecha de viaje y luego por número). La guía, el chofer, la placa y los filtros usan solo ese viaje; los anteriores se muestran como «antes: …» en el detalle;
+  - en el modo por fecha de viaje, si la factura pasó a un viaje **posterior** a las fechas elegidas, la saca de estas guías y la muestra en un aviso («viaje 8434 → viaje 8522»). Esa factura sale en la guía de su viaje nuevo.
+- **Validaciones de cada factura con su viaje vigente** (se muestran como alertas):
+  - la OC del viaje (`customerPoNumber`) es distinta de la OC de la factura;
+  - la tienda del viaje (`direccionPedido`) es distinta de la tienda de la factura;
+  - el viaje tiene fecha anterior a la factura;
+  - el mismo número de viaje aparece en la API con más de un chofer, placa o fecha;
+  - la factura fue reubicada (indica el viaje y el chofer anteriores).
 
 ## Acceso (login)
 
@@ -82,9 +91,21 @@ En Windows también se puede ejecutar `iniciar.bat`.
 Por defecto es **Code 128** con el número de OC (10 dígitos), legible por cualquier lector.
 Si la orden de compra de El Rosado usa otra simbología, se cambia `BARCODE_FORMAT` en `.env`. Valores posibles: `CODE39`, `ITF` o `EAN13`.
 
+### Diseño de los códigos en la guía
+
+Cada factura es un bloque que no se parte entre páginas:
+
+| Factura | Códigos para escanear | Valores |
+|---|---|---|
+| Nº como en el RIDE (`001-001-000768761`) y fecha | ① Orden de compra<br>② Clave de acceso SRI | Subtotal, IVA, total |
+
+- Los dos códigos van **apilados, nunca lado a lado**, cada uno en su recuadro y separados 4 mm. Así la línea del lector no cruza los dos a la vez.
+- Cada código tiene margen blanco (zona de silencio) de al menos 3 mm a cada lado.
+- Todos tienen el mismo grosor de barra (0,28 mm), así que se leen con la misma facilidad.
+
 ### Código de barras de la clave de acceso
 
-Debajo de cada factura va el código de barras de su **clave de acceso del SRI**. Son los 49 dígitos que llegan en el campo `claveAcceso` de la API de facturas, en **Code 128**, igual que en la factura electrónica. Así la tienda escanea en la misma hoja la OC y la clave de acceso.
+Cada factura lleva el código de barras de su **clave de acceso del SRI**. Son los 49 dígitos que llegan en el campo `claveAcceso` de la API de facturas, en **Code 128**, igual que en la factura electrónica. Así la tienda escanea en la misma hoja la OC y la clave de acceso.
 
 El sistema revisa cada clave y marca una alerta en estos casos:
 - la factura no trae clave;

@@ -18,9 +18,24 @@ if (Test-Path "data\impresiones.json") {
     Write-Host "Respaldo: data\respaldos\impresiones-$sello.json"
 }
 
-# 2) Código nuevo
-git pull --ff-only
-if ($LASTEXITCODE -ne 0) { Write-Host "git pull falló: hay cambios locales en el servidor. Revíselos con 'git status'." -ForegroundColor Red; exit 1 }
+# 2) Código nuevo (si el servidor tiene Git; si no, se asume que los archivos se copiaron a mano)
+$git = (Get-Command git -ErrorAction SilentlyContinue).Source
+if (-not $git) {
+    $git = @("$env:ProgramFiles\Git\cmd\git.exe", "${env:ProgramFiles(x86)}\Git\cmd\git.exe", "$env:LOCALAPPDATA\Programs\Git\cmd\git.exe") |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $git) {
+    # Git que trae GitHub Desktop (la versión más reciente instalada)
+    $git = Get-ChildItem "$env:LOCALAPPDATA\GitHubDesktop\app-*\resources\app\git\cmd\git.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+}
+if ($git -and (Test-Path (Join-Path $AppDir ".git"))) {
+    & $git pull --ff-only
+    if ($LASTEXITCODE -ne 0) { Write-Host "git pull falló: hay cambios locales en el servidor. Revíselos con 'git status'." -ForegroundColor Red; exit 1 }
+} else {
+    Write-Host "Git no está instalado (o la carpeta no es un clon de git): se omite 'git pull'." -ForegroundColor Yellow
+    Write-Host "Se usan los archivos que ya están en la carpeta; asegúrese de haber copiado la versión nueva." -ForegroundColor Yellow
+}
 
 # 3) Dependencias
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
